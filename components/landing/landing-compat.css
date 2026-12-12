@@ -1,0 +1,152 @@
+/* Scoped Bootstrap 5 utility compatibility for ported Laravel Landing1/2/3 */
+.l1-wrap .d-flex,
+.l2t-wrap .d-flex,
+.l3-wrap .d-flex {
+  display: flex !important;
+}
+
+.l1-wrap .flex-column,
+.l2t-wrap .flex-column,
+.l3-wrap .flex-column {
+  flex-direction: column !important;
+}
+
+.l1-wrap .align-items-center,
+.l2t-wrap .align-items-center,
+.l3-wrap .align-items-center {
+  align-items: center !important;
+}
+
+.l1-wrap .justify-content-between,
+.l2t-wrap .justify-content-between,
+.l3-wrap .justify-content-between {
+  justify-content: space-between !important;
+}
+
+.l1-wrap .justify-content-center,
+.l2t-wrap .justify-content-center,
+.l3-wrap .justify-content-center {
+  justify-content: center !important;
+}
+
+.l1-wrap .gap-1,
+.l2t-wrap .gap-1,
+.l3-wrap .gap-1 {
+  gap: 0.25rem !important;
+}
+
+.l1-wrap .gap-2,
+.l2t-wrap .gap-2,
+.l3-wrap .gap-2 {
+  gap: 0.5rem !important;
+}
+
+.l1-wrap .gap-3,
+.l2t-wrap .gap-3,
+.l3-wrap .gap-3 {
+  gap: 1rem !important;
+}
+
+.l1-wrap .w-100,
+.l2t-wrap .w-100,
+.l3-wrap .w-100 {
+  width: 100% !important;
+}
+
+.l1-wrap .fw-bold,
+.l2t-wrap .fw-bold,
+.l3-wrap .fw-bold {
+  font-weight: 700 !important;
+}
+
+.l1-wrap .fs-18,
+.l2t-wrap .fs-18,
+.l3-wrap .fs-18 {
+  font-size: 18px !important;
+}
+
+.l1-wrap .me-1,
+.l2t-wrap .me-1,
+.l3-wrap .me-1 {
+  margin-right: 0.25rem !important;
+}
+
+.l1-wrap .mb-3,
+.l2t-wrap .mb-3,
+.l3-wrap .mb-3 {
+  margin-bottom: 1rem !important;
+}
+
+.l1-wrap .mt-4,
+.l2t-wrap .mt-4,
+.l3-wrap .mt-4 {
+  margin-top: 1.5rem !important;
+}
+
+.l1-wrap .my-3,
+.l2t-wrap .my-3,
+.l3-wrap .my-3 {
+  margin-top: 1rem !important;
+  margin-bottom: 1rem !important;
+}
+
+.l1-wrap .pb-3,
+.l2t-wrap .pb-3,
+.l3-wrap .pb-3 {
+  padding-bottom: 1rem !important;
+}
+
+.l1-wrap .border-0,
+.l2t-wrap .border-0,
+.l3-wrap .border-0 {
+  border: 0 !important;
+}
+
+.l1-wrap .border-bottom,
+.l2t-wrap .border-bottom,
+.l3-wrap .border-bottom {
+  border-bottom: 1px solid #e2e8f0 !important;
+}
+
+/* Text colors (including verified blue checkmarks & rating icons) */
+.l1-wrap .text-primary,
+.l2t-wrap .text-primary,
+.l3-wrap .text-primary {
+  color: #2563eb !important;
+}
+
+.l1-wrap .text-success,
+.l2t-wrap .text-success,
+.l3-wrap .text-success {
+  color: #10b981 !important;
+}
+
+.l1-wrap .text-warning,
+.l2t-wrap .text-warning,
+.l3-wrap .text-warning {
+  color: #f59e0b !important;
+}
+
+.l1-wrap .text-danger,
+.l2t-wrap .text-danger,
+.l3-wrap .text-danger {
+  color: #ef4444 !important;
+}
+
+.l1-wrap .text-info,
+.l2t-wrap .text-info,
+.l3-wrap .text-info {
+  color: #06b6d4 !important;
+}
+
+.l1-wrap .text-muted,
+.l2t-wrap .text-muted,
+.l3-wrap .text-muted {
+  color: #64748b !important;
+}
+
+.l1-wrap .text-white,
+.l2t-wrap .text-white,
+.l3-wrap .text-white {
+  color: #ffffff !important;
+}

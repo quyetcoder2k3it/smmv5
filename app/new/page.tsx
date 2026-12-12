@@ -1,0 +1,9 @@
+import { getCurrentUser } from "@/lib/auth"
+import { NewOrderClient } from "./new-order-client"
+
+export const dynamic = "force-dynamic"
+
+export default async function NewOrderPage() {
+  const user = await getCurrentUser()
+  return <NewOrderClient initialUser={user} />
+}
