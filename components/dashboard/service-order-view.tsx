@@ -8,6 +8,7 @@ import { AppLayout } from "@/components/dashboard/app-layout"
 import { AdminAttributeBadges } from "@/components/ui/admin-attribute-badges"
 import { AppTable } from "@/components/ui/app-table"
 import { useConfirmModal, useNotify } from "@/components/providers/antd-provider"
+import DOMPurify from "isomorphic-dompurify"
 import { formatDateTime, formatServerPriceBadge, formatVnd, type SessionUser } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import {
@@ -401,7 +402,7 @@ export function ServiceOrderView({
           support_zalo: data.contact?.support_zalo || null,
         })
       })
-      .catch(() => {})
+      .catch(() => { })
 
     laravelApiFetch("/services")
       .then((r) => r.json())
@@ -742,7 +743,7 @@ export function ServiceOrderView({
     )
   })
 
- const levelDisplay = user?.level_display_name || "Thành viên"
+  const levelDisplay = user?.level_display_name || "Thành viên"
 
   const [orderStatusTab, setOrderStatusTab] = React.useState<string>("all")
 
@@ -1694,254 +1695,269 @@ export function ServiceOrderView({
                           </span>
 
                         </div>
+
                         <button
                           type="button"
                           onClick={() => void handleOpenProgressModal()}
                           className="inline-flex items-center gap-1.5 rounded-lg bg-[#0284c7] px-3 py-1 text-[12px] font-bold text-white shadow-2xs hover:bg-sky-700"
                         >
-                          <BarChart3 className="size-3.5" /> Tiến độ tham khảo
+                          <BarChart3 className="size-3.5" />
+                          Tiến độ tham khảo
                         </button>
                       </div>
-                      <p className="text-[12.5px] font-medium text-slate-700 dark:text-slate-300">
-                        {activeServer.description || ""}
-                      </p>
-                    </div>
-                  </div>
-                )}
 
-                {isReactionEnabled && (
-                  <div>
-                    <label className="mb-2 block text-[13px] font-bold text-slate-800 dark:text-slate-100">
-                      Chọn cảm xúc:
-                    </label>
-                    <div className="flex flex-wrap items-center gap-3">
-                      {REACTION_OPTIONS.map((rx) => {
-                        const active = selectedReaction === rx.key
-                        return (
-                          <Tooltip key={rx.key} title={rx.label}>
-                            <button
-                              type="button"
-                              onClick={() => setSelectedReaction(rx.key)}
-                              className="group relative flex flex-col items-center gap-1.5 rounded-xl p-1 transition-all duration-200 focus:outline-none"
-                            >
-                              <img
-                                src={rx.img}
-                                alt={rx.label}
-                                className={cn(
-                                  "size-10 rounded-full object-contain transition-all duration-200",
-                                  active
-                                    ? "-translate-y-0.5 scale-120 shadow-[0_0_12px_#078aff]"
-                                    : "opacity-80 group-hover:-translate-y-0.5 group-hover:scale-110 group-hover:opacity-100"
-                                )}
-                              />
-                              <span
-                                className={cn(
-                                  "text-[11px] font-semibold transition-colors",
-                                  active
-                                    ? "text-blue-600 dark:text-blue-400"
-                                    : "text-slate-500 dark:text-slate-400"
-                                )}
-                              >
-                                {rx.label}
-                              </span>
-                            </button>
-                          </Tooltip>
-                        )
-                      })}
+                      <div
+                        className="break-words text-[12.5px] font-medium text-slate-700 dark:text-slate-300 [&_div]:max-w-full [&_div]:break-words [&_a]:text-sky-600 [&_a]:underline"
+                        dangerouslySetInnerHTML={{
+                          __html: DOMPurify.sanitize(
+                            (activeServer.description || "").replace(
+                              /^\s*<\?xml[^?]*\?>/i,
+                              ""
+                            ),
+                            {
+                              USE_PROFILES: { html: true },
+                            }
+                          ),
+                        }}
+                      />
                     </div>
-                  </div>
-                )}
+               
 
-                {isCommentMode ? (
-                  <div>
-                    <div className="mb-1.5 flex items-center justify-between gap-2">
-                      <label className="text-[13px] font-bold text-slate-800 dark:text-slate-100">
-                        Nội dung bình luận:{" "}
-                        <span className="font-normal text-slate-400">
-                          (Mỗi dòng 1 bình luận • {activeServer?.min_qty || 1} ~{" "}
-                          {(activeServer?.max_qty || 100000).toLocaleString("vi-VN")})
-                        </span>
+                    {isReactionEnabled && (
+                      <div>
+                        <label className="mb-2 block text-[13px] font-bold text-slate-800 dark:text-slate-100">
+                          Chọn cảm xúc:
+                        </label>
+                        <div className="flex flex-wrap items-center gap-3">
+                          {REACTION_OPTIONS.map((rx) => {
+                            const active = selectedReaction === rx.key
+                            return (
+                              <Tooltip key={rx.key} title={rx.label}>
+                                <button
+                                  type="button"
+                                  onClick={() => setSelectedReaction(rx.key)}
+                                  className="group relative flex flex-col items-center gap-1.5 rounded-xl p-1 transition-all duration-200 focus:outline-none"
+                                >
+                                  <img
+                                    src={rx.img}
+                                    alt={rx.label}
+                                    className={cn(
+                                      "size-10 rounded-full object-contain transition-all duration-200",
+                                      active
+                                        ? "-translate-y-0.5 scale-120 shadow-[0_0_12px_#078aff]"
+                                        : "opacity-80 group-hover:-translate-y-0.5 group-hover:scale-110 group-hover:opacity-100"
+                                    )}
+                                  />
+                                  <span
+                                    className={cn(
+                                      "text-[11px] font-semibold transition-colors",
+                                      active
+                                        ? "text-blue-600 dark:text-blue-400"
+                                        : "text-slate-500 dark:text-slate-400"
+                                    )}
+                                  >
+                                    {rx.label}
+                                  </span>
+                                </button>
+                              </Tooltip>
+                            )
+                          })}
+                        </div>
+                      </div>
+                    )}
+
+                    {isCommentMode ? (
+                      <div>
+                        <div className="mb-1.5 flex items-center justify-between gap-2">
+                          <label className="text-[13px] font-bold text-slate-800 dark:text-slate-100">
+                            Nội dung bình luận:{" "}
+                            <span className="font-normal text-slate-400">
+                              (Mỗi dòng 1 bình luận • {activeServer?.min_qty || 1} ~{" "}
+                              {(activeServer?.max_qty || 100000).toLocaleString("vi-VN")})
+                            </span>
+                          </label>
+                          <span className="rounded-md bg-blue-500/15 px-2 py-0.5 text-[11.5px] font-bold text-blue-600 dark:text-blue-400">
+                            Số lượng: {commentLines.length.toLocaleString("vi-VN")} bình luận
+                          </span>
+                        </div>
+                        <textarea
+                          rows={5}
+                          value={commentsText}
+                          onChange={(e) => setCommentsText(e.target.value)}
+                          placeholder={"Nhập nội dung bình luận, mỗi dòng 1 bình luận...\nVí dụ:\nSản phẩm rất đẹp!\nShop tư vấn nhiệt tình quá"}
+                          className="w-full rounded-xl border border-slate-200 bg-white p-3 text-[13px] outline-none focus:border-blue-500 dark:border-white/10 dark:bg-[#1b1c22]"
+                        />
+                      </div>
+                    ) : (
+                      <div>
+                        <label className="mb-1 block text-[13px] font-bold text-slate-800 dark:text-slate-100">
+                          {multiBuy ? "Số lượng mặc định mỗi link:" : "Số lượng:"}{" "}
+                          <span className="font-normal text-slate-400">
+                            ({(activeServer?.min_qty || 1).toLocaleString()} ~{" "}
+                            {(activeServer?.max_qty || 100000).toLocaleString()})
+                          </span>
+                        </label>
+                        <input
+                          type="number"
+                          min={activeServer?.min_qty || 1}
+                          max={activeServer?.max_qty || 1000000}
+                          value={quantity}
+                          onChange={(e) => setQuantity(Number(e.target.value))}
+                          className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-[14px] font-semibold outline-none focus:border-blue-500 dark:border-white/10 dark:bg-[#1b1c22]"
+                        />
+                      </div>
+                    )}
+
+                    <div>
+                      <label className="mb-1 block text-[13px] font-bold text-slate-800 dark:text-slate-100">
+                        Mã giảm giá:
                       </label>
-                      <span className="rounded-md bg-blue-500/15 px-2 py-0.5 text-[11.5px] font-bold text-blue-600 dark:text-blue-400">
-                        Số lượng: {commentLines.length.toLocaleString("vi-VN")} bình luận
-                      </span>
-                    </div>
-                    <textarea
-                      rows={5}
-                      value={commentsText}
-                      onChange={(e) => setCommentsText(e.target.value)}
-                      placeholder={"Nhập nội dung bình luận, mỗi dòng 1 bình luận...\nVí dụ:\nSản phẩm rất đẹp!\nShop tư vấn nhiệt tình quá"}
-                      className="w-full rounded-xl border border-slate-200 bg-white p-3 text-[13px] outline-none focus:border-blue-500 dark:border-white/10 dark:bg-[#1b1c22]"
-                    />
-                  </div>
-                ) : (
-                  <div>
-                    <label className="mb-1 block text-[13px] font-bold text-slate-800 dark:text-slate-100">
-                      {multiBuy ? "Số lượng mặc định mỗi link:" : "Số lượng:"}{" "}
-                      <span className="font-normal text-slate-400">
-                        ({(activeServer?.min_qty || 1).toLocaleString()} ~{" "}
-                        {(activeServer?.max_qty || 100000).toLocaleString()})
-                      </span>
-                    </label>
-                    <input
-                      type="number"
-                      min={activeServer?.min_qty || 1}
-                      max={activeServer?.max_qty || 1000000}
-                      value={quantity}
-                      onChange={(e) => setQuantity(Number(e.target.value))}
-                      className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-[14px] font-semibold outline-none focus:border-blue-500 dark:border-white/10 dark:bg-[#1b1c22]"
-                    />
-                  </div>
-                )}
-
-                <div>
-                  <label className="mb-1 block text-[13px] font-bold text-slate-800 dark:text-slate-100">
-                    Mã giảm giá:
-                  </label>
-                  <div className="flex">
-                    <input
-                      type="text"
-                      value={couponCode}
-                      onChange={(e) => setCouponCode(e.target.value)}
-                      placeholder="Nhập mã giảm giá nếu có (VD: SMMTOP10)..."
-                      className="h-10 flex-1 rounded-l-xl border border-r-0 border-slate-200 bg-white px-3 text-[13px] uppercase outline-none focus:border-blue-500 dark:border-white/10 dark:bg-[#1b1c22]"
-                    />
-                    <button
-                      type="button"
-                      onClick={handleApplyCoupon}
-                      className="h-10 rounded-r-xl border border-blue-600 px-4 text-[13px] font-semibold text-blue-600 transition-colors hover:bg-blue-600 hover:text-white dark:text-blue-400"
-                    >
-                      Áp dụng
-                    </button>
-                  </div>
-                  {appliedCoupon && (
-                    <div className="mt-1 text-[12px] font-semibold text-emerald-600 dark:text-emerald-400">
-                      ✓ Đã áp dụng mã {appliedCoupon.code} (-{appliedCoupon.discount_percent}%)
-                    </div>
-                  )}
-                </div>
-
-                <div>
-                  <label className="mb-1 block text-[13px] font-bold text-slate-800 dark:text-slate-100">
-                    Ghi chú:
-                  </label>
-                  <textarea
-                    rows={2}
-                    value={note}
-                    onChange={(e) => setNote(e.target.value)}
-                    placeholder="Nhập ghi chú nếu cần"
-                    className="w-full rounded-xl border border-slate-200 bg-white p-3 text-[13px] outline-none focus:border-blue-500 dark:border-white/10 dark:bg-[#1b1c22]"
-                  />
-                </div>
-
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  <label className="flex cursor-pointer items-center gap-2.5 text-[13px] font-bold select-none">
-                    <button
-                      type="button"
-                      role="switch"
-                      aria-checked={cbSchedule}
-                      onClick={() => setCbSchedule((p) => !p)}
-                      className={cn(
-                        "inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors",
-                        cbSchedule ? "bg-blue-600" : "bg-slate-200 dark:bg-white/15"
-                      )}
-                    >
-                      <span
-                        className={cn(
-                          "inline-block size-3.5 rounded-full bg-white shadow-xs transition-transform",
-                          cbSchedule ? "translate-x-[18px]" : "translate-x-[3px]"
-                        )}
-                      />
-                    </button>
-                    <span>Đặt lịch chạy</span>
-                  </label>
-
-                  <label className="flex cursor-pointer items-center gap-2.5 text-[13px] font-bold select-none">
-                    <button
-                      type="button"
-                      role="switch"
-                      aria-checked={cbLoop}
-                      onClick={() => setCbLoop((p) => !p)}
-                      className={cn(
-                        "inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors",
-                        cbLoop ? "bg-blue-600" : "bg-slate-200 dark:bg-white/15"
-                      )}
-                    >
-                      <span
-                        className={cn(
-                          "inline-block size-3.5 rounded-full bg-white shadow-xs transition-transform",
-                          cbLoop ? "translate-x-[18px]" : "translate-x-[3px]"
-                        )}
-                      />
-                    </button>
-                    <span>Đặt hàng lặp lại</span>
-                  </label>
-                </div>
-
-                {cbSchedule && (
-                  <div className="rounded-xl border border-slate-200/80 bg-slate-50 p-3.5 dark:border-white/10 dark:bg-white/[0.03]">
-                    <label className="mb-1 block text-[12.5px] font-semibold">Chọn thời gian</label>
-                    <input
-                      type="datetime-local"
-                      value={timeOrder}
-                      onChange={(e) => setTimeOrder(e.target.value)}
-                      className="h-9 w-full rounded-lg border border-slate-200 bg-white px-3 text-[12.5px] dark:border-white/10 dark:bg-[#1b1c22]"
-                    />
-                    <div className="mt-1.5 flex items-center gap-1 text-[11.5px] text-slate-500">
-                      <Info className="size-3.5 text-blue-500" /> Múi giờ: +07:00
-                    </div>
-                  </div>
-                )}
-
-                {cbLoop && (
-                  <div className="grid grid-cols-2 gap-3 rounded-xl border border-slate-200/80 bg-slate-50 p-3.5 dark:border-white/10 dark:bg-white/[0.03]">
-                    <div>
-                      <label className="mb-1 block text-[12px] font-medium">Số lần lặp lại</label>
-                      <input
-                        type="number"
-                        min={1}
-                        value={quantityLoop}
-                        onChange={(e) => setQuantityLoop(Number(e.target.value))}
-                        className="h-9 w-full rounded-lg border border-slate-200 bg-white px-3 text-[12.5px] dark:border-white/10 dark:bg-[#1b1c22]"
-                      />
-                    </div>
-                    <div>
-                      <label className="mb-1 block text-[12px] font-medium">Giãn cách (phút)</label>
-                      <input
-                        type="number"
-                        min={5}
-                        value={timeLoop}
-                        onChange={(e) => setTimeLoop(Number(e.target.value))}
-                        className="h-9 w-full rounded-lg border border-slate-200 bg-white px-3 text-[12.5px] dark:border-white/10 dark:bg-[#1b1c22]"
-                      />
-                    </div>
-                  </div>
-                )}
-
-                <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-blue-600/20 bg-blue-600/[0.08] p-4 dark:border-blue-500/30 dark:bg-blue-500/10">
-                  <div className="flex items-center gap-3">
-                    <div className="flex size-10 items-center justify-center rounded-xl bg-blue-600/15 text-blue-600 dark:text-blue-400">
-                      <Wallet className="size-5" />
-                    </div>
-                    <div>
-                      <div className="text-[10.5px] font-bold tracking-wider text-slate-500 uppercase dark:text-slate-400">
-                        TỔNG THANH TOÁN
+                      <div className="flex">
+                        <input
+                          type="text"
+                          value={couponCode}
+                          onChange={(e) => setCouponCode(e.target.value)}
+                          placeholder="Nhập mã giảm giá nếu có (VD: SMMTOP10)..."
+                          className="h-10 flex-1 rounded-l-xl border border-r-0 border-slate-200 bg-white px-3 text-[13px] uppercase outline-none focus:border-blue-500 dark:border-white/10 dark:bg-[#1b1c22]"
+                        />
+                        <button
+                          type="button"
+                          onClick={handleApplyCoupon}
+                          className="h-10 rounded-r-xl border border-blue-600 px-4 text-[13px] font-semibold text-blue-600 transition-colors hover:bg-blue-600 hover:text-white dark:text-blue-400"
+                        >
+                          Áp dụng
+                        </button>
                       </div>
-                      <div className="text-[20px] leading-tight font-bold text-blue-600 dark:text-blue-400">
-                        {formatVnd(totalPayment)}
+                      {appliedCoupon && (
+                        <div className="mt-1 text-[12px] font-semibold text-emerald-600 dark:text-emerald-400">
+                          ✓ Đã áp dụng mã {appliedCoupon.code} (-{appliedCoupon.discount_percent}%)
+                        </div>
+                      )}
+                    </div>
+
+                    <div>
+                      <label className="mb-1 block text-[13px] font-bold text-slate-800 dark:text-slate-100">
+                        Ghi chú:
+                      </label>
+                      <textarea
+                        rows={2}
+                        value={note}
+                        onChange={(e) => setNote(e.target.value)}
+                        placeholder="Nhập ghi chú nếu cần"
+                        className="w-full rounded-xl border border-slate-200 bg-white p-3 text-[13px] outline-none focus:border-blue-500 dark:border-white/10 dark:bg-[#1b1c22]"
+                      />
+                    </div>
+
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                      <label className="flex cursor-pointer items-center gap-2.5 text-[13px] font-bold select-none">
+                        <button
+                          type="button"
+                          role="switch"
+                          aria-checked={cbSchedule}
+                          onClick={() => setCbSchedule((p) => !p)}
+                          className={cn(
+                            "inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors",
+                            cbSchedule ? "bg-blue-600" : "bg-slate-200 dark:bg-white/15"
+                          )}
+                        >
+                          <span
+                            className={cn(
+                              "inline-block size-3.5 rounded-full bg-white shadow-xs transition-transform",
+                              cbSchedule ? "translate-x-[18px]" : "translate-x-[3px]"
+                            )}
+                          />
+                        </button>
+                        <span>Đặt lịch chạy</span>
+                      </label>
+
+                      <label className="flex cursor-pointer items-center gap-2.5 text-[13px] font-bold select-none">
+                        <button
+                          type="button"
+                          role="switch"
+                          aria-checked={cbLoop}
+                          onClick={() => setCbLoop((p) => !p)}
+                          className={cn(
+                            "inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors",
+                            cbLoop ? "bg-blue-600" : "bg-slate-200 dark:bg-white/15"
+                          )}
+                        >
+                          <span
+                            className={cn(
+                              "inline-block size-3.5 rounded-full bg-white shadow-xs transition-transform",
+                              cbLoop ? "translate-x-[18px]" : "translate-x-[3px]"
+                            )}
+                          />
+                        </button>
+                        <span>Đặt hàng lặp lại</span>
+                      </label>
+                    </div>
+
+                    {cbSchedule && (
+                      <div className="rounded-xl border border-slate-200/80 bg-slate-50 p-3.5 dark:border-white/10 dark:bg-white/[0.03]">
+                        <label className="mb-1 block text-[12.5px] font-semibold">Chọn thời gian</label>
+                        <input
+                          type="datetime-local"
+                          value={timeOrder}
+                          onChange={(e) => setTimeOrder(e.target.value)}
+                          className="h-9 w-full rounded-lg border border-slate-200 bg-white px-3 text-[12.5px] dark:border-white/10 dark:bg-[#1b1c22]"
+                        />
+                        <div className="mt-1.5 flex items-center gap-1 text-[11.5px] text-slate-500">
+                          <Info className="size-3.5 text-blue-500" /> Múi giờ: +07:00
+                        </div>
                       </div>
+                    )}
+
+                    {cbLoop && (
+                      <div className="grid grid-cols-2 gap-3 rounded-xl border border-slate-200/80 bg-slate-50 p-3.5 dark:border-white/10 dark:bg-white/[0.03]">
+                        <div>
+                          <label className="mb-1 block text-[12px] font-medium">Số lần lặp lại</label>
+                          <input
+                            type="number"
+                            min={1}
+                            value={quantityLoop}
+                            onChange={(e) => setQuantityLoop(Number(e.target.value))}
+                            className="h-9 w-full rounded-lg border border-slate-200 bg-white px-3 text-[12.5px] dark:border-white/10 dark:bg-[#1b1c22]"
+                          />
+                        </div>
+                        <div>
+                          <label className="mb-1 block text-[12px] font-medium">Giãn cách (phút)</label>
+                          <input
+                            type="number"
+                            min={5}
+                            value={timeLoop}
+                            onChange={(e) => setTimeLoop(Number(e.target.value))}
+                            className="h-9 w-full rounded-lg border border-slate-200 bg-white px-3 text-[12.5px] dark:border-white/10 dark:bg-[#1b1c22]"
+                          />
+                        </div>
+                      </div>
+                    )}
+
+                    <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-blue-600/20 bg-blue-600/[0.08] p-4 dark:border-blue-500/30 dark:bg-blue-500/10">
+                      <div className="flex items-center gap-3">
+                        <div className="flex size-10 items-center justify-center rounded-xl bg-blue-600/15 text-blue-600 dark:text-blue-400">
+                          <Wallet className="size-5" />
+                        </div>
+                        <div>
+                          <div className="text-[10.5px] font-bold tracking-wider text-slate-500 uppercase dark:text-slate-400">
+                            TỔNG THANH TOÁN
+                          </div>
+                          <div className="text-[20px] leading-tight font-bold text-blue-600 dark:text-blue-400">
+                            {formatVnd(totalPayment)}
+                          </div>
+                        </div>
+                      </div>
+
+                      <button
+                        type="submit"
+                        disabled={submitting || !activeServer || activeServer.status !== "active"}
+                        className="rounded-xl bg-[#2563eb] px-6 py-2.5 text-[14px] font-semibold text-white shadow-xs transition-colors hover:bg-blue-700 disabled:opacity-50"
+                      >
+                        {submitting ? "Đăng Xử Lý..." : "Tạo Đơn Hàng"}
+                      </button>
                     </div>
                   </div>
-
-                  <button
-                    type="submit"
-                    disabled={submitting || !activeServer || activeServer.status !== "active"}
-                    className="rounded-xl bg-[#2563eb] px-6 py-2.5 text-[14px] font-semibold text-white shadow-xs transition-colors hover:bg-blue-700 disabled:opacity-50"
-                  >
-                    {submitting ? "Đăng Xử Lý..." : "Tạo Đơn Hàng"}
-                  </button>
-                </div>
-              </form>
+                )}
+                  </form>
             </div>
           </div>
 
@@ -1988,7 +2004,7 @@ export function ServiceOrderView({
                 <div className="rounded-xl border border-slate-200/80 bg-slate-50/70 px-3 py-2 dark:border-white/[0.08] dark:bg-white/[0.03]">
                   <div className="text-[11px] font-semibold text-slate-500">Cấp độ</div>
                   <div className="truncate text-[14px] font-bold text-amber-500">
-                   {levelDisplay}
+                    {levelDisplay}
                   </div>
                 </div>
               </div>
