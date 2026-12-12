@@ -87,6 +87,7 @@ export default async function RootLayout({
             <CurrencyProvider>{children}</CurrencyProvider>
           </AntdProvider>
         </ThemeProvider>
+        <Analytics />
       </body>
     </html>
   )
