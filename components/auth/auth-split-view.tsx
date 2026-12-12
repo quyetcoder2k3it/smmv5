@@ -8,6 +8,7 @@ import { Alert, Button, Checkbox, ConfigProvider, Form, Input, theme as antdThem
 import { ShieldCheck } from "lucide-react"
 import { useNotify } from "@/components/providers/antd-provider"
 import { RecaptchaBox } from "@/components/auth/recaptcha-box"
+import { getUploadThumbnailUrl } from "@/lib/image-optimization"
 import "./auth-split.css"
 
 interface AuthSplitViewProps {
@@ -45,6 +46,7 @@ export function AuthSplitView({ initialMode = "login" }: AuthSplitViewProps) {
   const [regRefCode, setRegRefCode] = React.useState("")
   const [regLoading, setRegLoading] = React.useState(false)
   const [regError, setRegError] = React.useState("")
+  const logoUrl = getUploadThumbnailUrl(logo, 180, false)
 
   React.useEffect(() => {
     const sp = new URLSearchParams(window.location.search)
@@ -282,8 +284,8 @@ export function AuthSplitView({ initialMode = "login" }: AuthSplitViewProps) {
         <div className="auth-sliding-banner">
           <div className="auth-banner-header">
             <Link href="/" className="auth-banner-brand">
-              {logo ? (
-                <img src={logo} alt={siteTitle} className="auth-banner-logo" />
+              {logoUrl ? (
+                <img src={logoUrl} alt={siteTitle} className="auth-banner-logo" />
               ) : (
                 <div className="auth-banner-text-logo">
                   <div className="auth-banner-logo-circle">⚡</div>

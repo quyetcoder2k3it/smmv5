@@ -23,6 +23,7 @@ import {
   Moon,
   Play,
   Plus,
+  RefreshCw,
   Save,
   Send,
   Server,
@@ -292,6 +293,7 @@ export function ApiDocsPortal({ initialUser }: { initialUser: SessionUser | null
   const [navSwitchOpen, setNavSwitchOpen] = React.useState(false)
   const [codeLang, setCodeLang] = React.useState<CodeLang>("curl")
   const [showKey, setShowKey] = React.useState(false)
+  const [managingKey, setManagingKey] = React.useState(false)
   const [copiedId, setCopiedId] = React.useState<string | null>(null)
   const [mounted, setMounted] = React.useState(false)
 
@@ -363,6 +365,7 @@ export function ApiDocsPortal({ initialUser }: { initialUser: SessionUser | null
   )
   const baseEndpoint = `${getApiBaseUrl()}/api/v2`
   const apiKey = user?.api_token || ""
+  const userAvatarUrl = getUploadThumbnailUrl(user?.avatar_url, 64, true)
 
   const tgHref = settings.contact?.support_telegram
     ? settings.contact.support_telegram.startsWith("http")
@@ -391,6 +394,54 @@ export function ApiDocsPortal({ initialUser }: { initialUser: SessionUser | null
     setTestAction(action)
     setTestResult(null)
     playgroundRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })
+  }
+
+  async function handleManageApiKey() {
+    if (!user || managingKey) return
+
+    const isRotating = Boolean(apiKey)
+    if (
+      isRotating &&
+      !window.confirm(
+        "Đổi API Token sẽ làm token hiện tại mất hiệu lực ngay. Bạn có chắc muốn tiếp tục?"
+      )
+    ) {
+      return
+    }
+
+    setManagingKey(true)
+    try {
+      const res = await laravelApiFetch("/profile", {
+        method: "POST",
+        body: JSON.stringify({
+          action: isRotating ? "regenerate_api_key" : "create_api_key",
+        }),
+      })
+      const data = (await res.json()) as {
+        error?: string
+        message?: string
+        api_token?: string
+        user?: SessionUser
+      }
+
+      if (!res.ok) {
+        messageApi.error(data.error || "Không thể cập nhật API Token.")
+        return
+      }
+
+      const nextToken = data.api_token || data.user?.api_token || ""
+      setUser(data.user || { ...user, api_token: nextToken })
+      setTestKey(nextToken)
+      setShowKey(true)
+      setTestResult(null)
+      messageApi.success(
+        data.message || (isRotating ? "Đã đổi API Token!" : "Đã tạo API Token!")
+      )
+    } catch {
+      messageApi.error("Không thể kết nối máy chủ Laravel.")
+    } finally {
+      setManagingKey(false)
+    }
   }
 
   const whitelistLines = React.useMemo(
@@ -668,9 +719,17 @@ export function ApiDocsPortal({ initialUser }: { initialUser: SessionUser | null
               href="/profile"
               className="flex items-center gap-2.5 rounded-xl border border-white/10 bg-white/[0.03] p-2.5 transition hover:border-white/20"
             >
-              <div className="flex size-8 shrink-0 items-center justify-center rounded-full bg-indigo-500/25 text-[13px] font-bold text-indigo-300 uppercase">
-                {(user.name || user.username || "U").slice(0, 1)}
-              </div>
+              {userAvatarUrl ? (
+                <img
+                  src={userAvatarUrl}
+                  alt={user.name || user.username}
+                  className="size-8 shrink-0 rounded-full object-cover"
+                />
+              ) : (
+                <div className="flex size-8 shrink-0 items-center justify-center rounded-full bg-indigo-500/25 text-[13px] font-bold text-indigo-300 uppercase">
+                  {(user.name || user.username || "U").slice(0, 1)}
+                </div>
+              )}
               <div className="min-w-0 flex-1">
                 <div className="truncate text-[12.5px] font-bold text-white">{user.name}</div>
                 <div className="truncate text-[11px] text-slate-400">@{user.username}</div>
@@ -829,45 +888,72 @@ export function ApiDocsPortal({ initialUser }: { initialUser: SessionUser | null
                       </div>
                     </div>
 
-                    {/* User API Key (if logged in) */}
-                    {user && apiKey && (
+                    {/* User API Key management (if logged in) */}
+                    {user && (
                       <div>
-                        <div className="mb-1.5 flex items-center justify-between text-[10.5px] font-bold tracking-wider text-slate-500 uppercase">
+                        <div className="mb-1.5 text-[10.5px] font-bold tracking-wider text-slate-500 uppercase">
                           <span>YOUR API KEY</span>
-                          <Link href="/profile" className="text-blue-400 hover:underline">
-                            Quản lý Key →
-                          </Link>
                         </div>
-                        <div className="flex items-center justify-between gap-2 rounded-xl border border-white/10 bg-[#0a0c10] px-3 py-2.5">
-                          <div className="flex min-w-0 items-center gap-2">
-                            <KeyRound className="size-3.5 shrink-0 text-amber-400" />
-                            <code className="truncate font-mono text-[12.5px] text-slate-200">
-                              {showKey ? apiKey : "•".repeat(Math.min(32, Math.max(16, apiKey.length)))}
-                            </code>
-                          </div>
-                          <div className="flex shrink-0 items-center gap-1">
+                        {apiKey ? (
+                          <div className="space-y-2">
+                            <div className="flex items-center justify-between gap-2 rounded-xl border border-white/10 bg-[#0a0c10] px-3 py-2.5">
+                              <div className="flex min-w-0 items-center gap-2">
+                                <KeyRound className="size-3.5 shrink-0 text-amber-400" />
+                                <code className="truncate font-mono text-[12.5px] text-slate-200">
+                                  {showKey
+                                    ? apiKey
+                                    : "•".repeat(Math.min(32, Math.max(16, apiKey.length)))}
+                                </code>
+                              </div>
+                              <div className="flex shrink-0 items-center gap-1">
+                                <button
+                                  type="button"
+                                  onClick={() => setShowKey((s) => !s)}
+                                  className="rounded-lg p-1.5 text-slate-400 hover:bg-white/10 hover:text-white"
+                                  title={showKey ? "Ẩn API Key" : "Hiện API Key"}
+                                >
+                                  {showKey ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => copyText(apiKey, "apikey", "Đã sao chép API Key!")}
+                                  className="rounded-lg p-1.5 text-slate-400 hover:bg-white/10 hover:text-white"
+                                  title="Copy API Key"
+                                >
+                                  {copiedId === "apikey" ? (
+                                    <Check className="size-4 text-emerald-400" />
+                                  ) : (
+                                    <Copy className="size-4" />
+                                  )}
+                                </button>
+                              </div>
+                            </div>
                             <button
                               type="button"
-                              onClick={() => setShowKey((s) => !s)}
-                              className="rounded-lg p-1.5 text-slate-400 hover:bg-white/10 hover:text-white"
-                              title={showKey ? "Ẩn API Key" : "Hiện API Key"}
+                              disabled={managingKey}
+                              onClick={() => void handleManageApiKey()}
+                              className="inline-flex h-9 w-full items-center justify-center gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 text-[12.5px] font-bold text-amber-300 transition hover:bg-amber-500/20 disabled:cursor-not-allowed disabled:opacity-60"
                             >
-                              {showKey ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => copyText(apiKey, "apikey", "Đã sao chép API Key!")}
-                              className="rounded-lg p-1.5 text-slate-400 hover:bg-white/10 hover:text-white"
-                              title="Copy API Key"
-                            >
-                              {copiedId === "apikey" ? (
-                                <Check className="size-4 text-emerald-400" />
-                              ) : (
-                                <Copy className="size-4" />
-                              )}
+                              <RefreshCw className={cn("size-3.5", managingKey && "animate-spin")} />
+                              {managingKey ? "Đang đổi Token..." : "Đổi API Token"}
                             </button>
                           </div>
-                        </div>
+                        ) : (
+                          <div className="rounded-xl border border-dashed border-white/15 bg-[#0a0c10] p-3">
+                            <p className="mb-2.5 text-[12px] text-slate-400">
+                              Tài khoản chưa có API Token để gọi API V2.
+                            </p>
+                            <button
+                              type="button"
+                              disabled={managingKey}
+                              onClick={() => void handleManageApiKey()}
+                              className="inline-flex h-9 w-full items-center justify-center gap-2 rounded-xl bg-blue-600 px-3 text-[12.5px] font-bold text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
+                            >
+                              <KeyRound className="size-3.5" />
+                              {managingKey ? "Đang tạo Token..." : "Tạo API Token"}
+                            </button>
+                          </div>
+                        )}
                       </div>
                     )}
 
