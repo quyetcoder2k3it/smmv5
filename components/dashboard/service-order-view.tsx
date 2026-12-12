@@ -76,6 +76,7 @@ interface Server {
   name: string
   description: string | null
   attributes?: string | null
+  enable_get_uid?: boolean
   price_per_unit: number
   min_qty: number
   max_qty: number
@@ -110,7 +111,11 @@ function isServerGetUidEnabled(raw?: string | null): boolean {
   if (!raw) return false
   try {
     const parsed = JSON.parse(raw)
-    return Boolean(parsed?.object_id?.["get-uid"])
+    return (
+      parsed?.get_uid?.status === "active" ||
+      parsed?.object_id?.["get-uid"] === true ||
+      parsed?.object_id?.["get-uid"] === "active"
+    )
   } catch {
     return false
   }
@@ -630,11 +635,15 @@ export function ServiceOrderView({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ link: objectId }),
       })
-      const d = (await res.json()) as { uid?: string }
+      const d = (await res.json()) as { uid?: string; error?: string }
       if (d.uid) {
         setObjectId(d.uid)
         setToast({ type: "ok", text: `Đã lấy UID thành công: ${d.uid}` })
+      } else {
+        setToast({ type: "err", text: d.error || "Không thể lấy UID từ liên kết này." })
       }
+    } catch {
+      setToast({ type: "err", text: "Không thể kết nối máy chủ để lấy UID." })
     } finally {
       setGettingUid(false)
     }
@@ -1425,7 +1434,8 @@ export function ServiceOrderView({
                         >
                           <ClipboardPaste className="size-3.5" />
                         </button>
-                        {isServerGetUidEnabled(activeServer?.settings_json) && (
+                        {(activeServer?.enable_get_uid ||
+                          isServerGetUidEnabled(activeServer?.settings_json)) && (
                           <button
                             type="button"
                             disabled={gettingUid}
