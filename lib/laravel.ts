@@ -54,7 +54,6 @@ export async function laravelFetch<T = unknown>(
     ...options,
     headers: reqHeaders,
     cache: "no-store",
-    signal: options.signal || AbortSignal.timeout(5000),
   })
 
   let data: unknown = null
