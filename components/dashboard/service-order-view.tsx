@@ -450,8 +450,14 @@ export function ServiceOrderView({
           }
         }
       )
+      .catch(() => {
+        setToast({
+          type: "err",
+          text: "Không thể tải danh sách dịch vụ. Vui lòng thử lại sau.",
+        })
+      })
       .finally(() => setLoading(false))
-  }, [platformSlug, serviceSlug, loadOrders, loadUser])
+  }, [platformSlug, serviceSlug, loadOrders, loadUser, setToast])
 
   const activePlatform = platforms.find((p) => p.id === selectedPlatform)
   const filteredServers = servers.filter((sv) => sv.service_id === selectedService)

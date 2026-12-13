@@ -39,6 +39,8 @@ interface SidebarProps {
   mobileOpen: boolean
   onCloseMobile: () => void
   serviceCatalog: SidebarServiceCatalog
+  serviceCatalogError: boolean
+  onRetryServiceCatalog: () => void
 }
 
 interface PlatformItem {
@@ -148,6 +150,8 @@ function SidebarInner({
   mobileOpen,
   onCloseMobile,
   serviceCatalog,
+  serviceCatalogError,
+  onRetryServiceCatalog,
 }: SidebarProps) {
   const pathname = usePathname()
   const searchParams = useSearchParams()
@@ -165,7 +169,7 @@ function SidebarInner({
   const [openPlatformIds, setOpenPlatformIds] = React.useState<number[]>([])
   const [brandLogo, setBrandLogo] = React.useState<string | null>(null)
   const [brandFavicon, setBrandFavicon] = React.useState<string | null>(null)
-  const [siteName, setSiteName] = React.useState<string>("SMMTOP")
+  const [siteName, setSiteName] = React.useState<string>("SMMNEW.TOP")
   const [hasProducts, setHasProducts] = React.useState<boolean>(false)
   const [childPanelEnabled, setChildPanelEnabled] = React.useState<boolean>(false)
 
@@ -326,6 +330,22 @@ function SidebarInner({
           {!collapsed && (
             <div className="px-2.5 pb-1 text-[11px] font-semibold tracking-wider text-[#787c99] uppercase">
              Dịch Vụ
+            </div>
+          )}
+
+          {!collapsed && serviceCatalogError && platforms.length === 0 && (
+            <div
+              role="alert"
+              className="rounded-lg bg-rose-500/10 px-2.5 py-2 text-[12px] text-rose-300"
+            >
+              <p>Không thể tải danh sách dịch vụ.</p>
+              <button
+                type="button"
+                onClick={onRetryServiceCatalog}
+                className="mt-1 font-semibold underline underline-offset-2 hover:text-white"
+              >
+                Thử lại
+              </button>
             </div>
           )}
 

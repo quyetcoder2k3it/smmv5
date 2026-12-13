@@ -9,7 +9,7 @@ const CACHEABLE_GET_PATHS = new Set([
   "/api/v2/auth/me",
   "/api/v2/dashboard",
 ])
-const SERVICE_CATALOG_CACHE_TTL_MS = 5 * 60 * 1000
+const SERVICE_CATALOG_CACHE_TTL_MS = 30 * 1000
 
 interface CachedEntry {
   expiresAt: number

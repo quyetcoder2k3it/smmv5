@@ -43,6 +43,13 @@ export function AppLayout({
     services: [],
     userRole: null,
   })
+  const [serviceCatalogError, setServiceCatalogError] = React.useState(false)
+  const [serviceCatalogRetry, setServiceCatalogRetry] = React.useState(0)
+
+  const retryServiceCatalog = React.useCallback(() => {
+    setServiceCatalogError(false)
+    setServiceCatalogRetry((attempt) => attempt + 1)
+  }, [])
 
   function dismissNotificationModal() {
     setNotificationModalOpen(false)
@@ -100,7 +107,10 @@ export function AppLayout({
   React.useEffect(() => {
     let cancelled = false
     laravelApiFetch("/services")
-      .then((r) => r.json())
+      .then(async (r) => {
+        if (!r.ok) throw new Error(`Service catalog request failed: ${r.status}`)
+        return (await r.json()) as Partial<SidebarServiceCatalog>
+      })
       .then((data: Partial<SidebarServiceCatalog>) => {
         if (cancelled) return
         setServiceCatalog({
@@ -108,13 +118,16 @@ export function AppLayout({
           services: data.services || [],
           userRole: data.userRole || null,
         })
+        setServiceCatalogError(false)
       })
-      .catch(() => {})
+      .catch(() => {
+        if (!cancelled) setServiceCatalogError(true)
+      })
 
     return () => {
       cancelled = true
     }
-  }, [])
+  }, [serviceCatalogRetry])
 
   // Block non-admin visitors when Maintenance Mode is enabled in /admin/settings
   if (maintenanceMode && !isAdmin) {
@@ -193,6 +206,8 @@ export function AppLayout({
         mobileOpen={mobileMenuOpen}
         onCloseMobile={() => setMobileMenuOpen(false)}
         serviceCatalog={serviceCatalog}
+        serviceCatalogError={serviceCatalogError}
+        onRetryServiceCatalog={retryServiceCatalog}
       />
 
       <div className="flex min-w-0 flex-1 flex-col">
