@@ -1,6 +1,6 @@
 "use client"
 
-import { laravelApiFetch } from "@/lib/api-client"
+import { laravelApiFetch, peekLaravelApiCache } from "@/lib/api-client"
 import * as React from "react"
 import Link from "next/link"
 import { Modal, Popover, Progress, Skeleton, Spin, Tag, Tooltip } from "antd"
@@ -278,22 +278,54 @@ export function ServiceOrderView({
     support_telegram: null,
     support_zalo: null,
   })
-  const [platforms, setPlatforms] = React.useState<Platform[]>([])
-  const [services, setServices] = React.useState<Service[]>([])
-  const [servers, setServers] = React.useState<Server[]>([])
-  const [coupons, setCoupons] = React.useState<Coupon[]>([])
+  const initialCatalog = React.useMemo(
+    () =>
+      peekLaravelApiCache<{
+        platforms?: Platform[]
+        services?: Service[]
+        servers?: Server[]
+        coupons?: Coupon[]
+      }>("/services"),
+    []
+  )
+  const initialPlatforms = initialCatalog?.platforms || []
+  const initialServices = initialCatalog?.services || []
+  const initialServers = initialCatalog?.servers || []
+  const initialMatchedPlatform =
+    initialPlatforms.find((p) => p.slug === platformSlug) || initialPlatforms[0]
+  const initialMatchedService = initialMatchedPlatform
+    ? initialServices.find(
+        (s) => s.platform_id === initialMatchedPlatform.id && s.slug === serviceSlug
+      ) || initialServices.find((s) => s.platform_id === initialMatchedPlatform.id)
+    : undefined
+  const initialMatchedServer = initialMatchedService
+    ? initialServers.find((sv) => sv.service_id === initialMatchedService.id)
+    : undefined
+
+  const [platforms, setPlatforms] = React.useState<Platform[]>(initialPlatforms)
+  const [services, setServices] = React.useState<Service[]>(initialServices)
+  const [servers, setServers] = React.useState<Server[]>(initialServers)
+  const [coupons, setCoupons] = React.useState<Coupon[]>(initialCatalog?.coupons || [])
   const [selectedOrderRowKeys, setSelectedOrderRowKeys] = React.useState<React.Key[]>([])
   const [recentOrders, setRecentOrders] = React.useState<OrderItem[]>([])
 
-  const [selectedPlatform, setSelectedPlatform] = React.useState<number>(0)
-  const [selectedService, setSelectedService] = React.useState<number>(0)
-  const [selectedServer, setSelectedServer] = React.useState<number>(0)
+  const [selectedPlatform, setSelectedPlatform] = React.useState<number>(
+    initialMatchedPlatform?.id || 0
+  )
+  const [selectedService, setSelectedService] = React.useState<number>(
+    initialMatchedService?.id || 0
+  )
+  const [selectedServer, setSelectedServer] = React.useState<number>(
+    initialMatchedServer?.id || 0
+  )
 
   const [objectId, setObjectId] = React.useState("")
   const [multiBuy, setMultiBuy] = React.useState(false)
   const [multiLinksText, setMultiLinksText] = React.useState("")
   const [gettingUid, setGettingUid] = React.useState(false)
-  const [quantity, setQuantity] = React.useState(1000)
+  const [quantity, setQuantity] = React.useState(
+    initialMatchedServer ? Math.max(initialMatchedServer.min_qty, 1000) : 1000
+  )
   const [commentsText, setCommentsText] = React.useState("")
   const [selectedReaction, setSelectedReaction] = React.useState("like")
   const [couponCode, setCouponCode] = React.useState("")
@@ -307,7 +339,7 @@ export function ServiceOrderView({
   const [timeLoop, setTimeLoop] = React.useState(60)
 
   const [orderSearch, setOrderSearch] = React.useState("")
-  const [loading, setLoading] = React.useState(true)
+  const [loading, setLoading] = React.useState(!(initialCatalog?.platforms?.length))
   const [submitting, setSubmitting] = React.useState(false)
   const [showConfirmModal, setShowConfirmModal] = React.useState(false)
   const [showProgressModal, setShowProgressModal] = React.useState(false)
@@ -409,6 +441,21 @@ export function ServiceOrderView({
       })
       .catch(() => { })
 
+    const cachedCatalog = peekLaravelApiCache<{
+      platforms?: Platform[]
+      services?: Service[]
+      servers?: Server[]
+      coupons?: Coupon[]
+    }>("/services", true)
+    if (cachedCatalog?.platforms?.length) {
+      setPlatforms(cachedCatalog.platforms || [])
+      setServices(cachedCatalog.services || [])
+      setServers(cachedCatalog.servers || [])
+      setCoupons(cachedCatalog.coupons || [])
+      setLoading(false)
+      return
+    }
+
     laravelApiFetch("/services")
       .then((r) => r.json())
       .then(
@@ -423,31 +470,10 @@ export function ServiceOrderView({
             setToast({ type: "err", text: d.error })
             return
           }
-          const pList = d.platforms || []
-          const sList = d.services || []
-          const svList = d.servers || []
-          setPlatforms(pList)
-          setServices(sList)
-          setServers(svList)
+          setPlatforms(d.platforms || [])
+          setServices(d.services || [])
+          setServers(d.servers || [])
           setCoupons(d.coupons || [])
-
-          const matchedP =
-            pList.find((p) => p.slug === platformSlug) || pList[0]
-          if (matchedP) {
-            setSelectedPlatform(matchedP.id)
-            const matchedSvc =
-              sList.find(
-                (s) => s.platform_id === matchedP.id && s.slug === serviceSlug
-              ) || sList.find((s) => s.platform_id === matchedP.id)
-            if (matchedSvc) {
-              setSelectedService(matchedSvc.id)
-              const firstSv = svList.find((sv) => sv.service_id === matchedSvc.id)
-              if (firstSv) {
-                setSelectedServer(firstSv.id)
-                setQuantity(Math.max(firstSv.min_qty, 1000))
-              }
-            }
-          }
         }
       )
       .catch(() => {
@@ -457,7 +483,25 @@ export function ServiceOrderView({
         })
       })
       .finally(() => setLoading(false))
-  }, [platformSlug, serviceSlug, loadOrders, loadUser, setToast])
+  }, [loadOrders, loadUser, setToast])
+
+  React.useEffect(() => {
+    if (platforms.length === 0) return
+    const matchedP = platforms.find((p) => p.slug === platformSlug) || platforms[0]
+    if (!matchedP) return
+    setSelectedPlatform(matchedP.id)
+    const matchedSvc =
+      services.find((s) => s.platform_id === matchedP.id && s.slug === serviceSlug) ||
+      services.find((s) => s.platform_id === matchedP.id)
+    if (matchedSvc) {
+      setSelectedService(matchedSvc.id)
+      const firstSv = servers.find((sv) => sv.service_id === matchedSvc.id)
+      if (firstSv) {
+        setSelectedServer(firstSv.id)
+        setQuantity(Math.max(firstSv.min_qty, 1000))
+      }
+    }
+  }, [platformSlug, serviceSlug, platforms, services, servers])
 
   const activePlatform = platforms.find((p) => p.id === selectedPlatform)
   const filteredServers = servers.filter((sv) => sv.service_id === selectedService)

@@ -10,7 +10,7 @@ import { Header } from "./header"
 import { SupportWidget } from "./support-widget"
 import { SiteFooter } from "@/components/site-footer"
 import { useCurrency } from "@/components/providers/currency-provider"
-import { laravelApiFetch } from "@/lib/api-client"
+import { laravelApiFetch, peekLaravelApiCache } from "@/lib/api-client"
 import { sanitizeHtml } from "@/lib/sanitize-html"
 import type { SessionUserSummary } from "@/lib/types"
 
@@ -25,9 +25,9 @@ export function AppLayout({
   const [mobileMenuOpen, setMobileMenuOpen] = React.useState(false)
   const { activeCurrency } = useCurrency()
   const pathname = usePathname()
-  const hasCustomNoticeModal = ["/new", "/service/facebook"].includes(
-    pathname.replace(/\/+$/, "")
-  )
+  const normalizedPathname = pathname.replace(/\/+$/, "")
+  const hasCustomNoticeModal =
+    normalizedPathname === "/new" || /^\/service\/[^/]+$/.test(normalizedPathname)
 
   const [maintenanceMode, setMaintenanceMode] = React.useState(false)
   const [isAdmin, setIsAdmin] = React.useState(initialUser?.role === "admin")
@@ -38,11 +38,15 @@ export function AppLayout({
   const [mobileFooterEnabled, setMobileFooterEnabled] = React.useState(true)
   const [modalNotification, setModalNotification] = React.useState("")
   const [notificationModalOpen, setNotificationModalOpen] = React.useState(false)
-  const [serviceCatalog, setServiceCatalog] = React.useState<SidebarServiceCatalog>({
-    platforms: [],
-    services: [],
-    userRole: null,
-  })
+  const initialServiceCatalog = React.useMemo(
+    () => peekLaravelApiCache<Partial<SidebarServiceCatalog>>("/services"),
+    []
+  )
+  const [serviceCatalog, setServiceCatalog] = React.useState<SidebarServiceCatalog>(() => ({
+    platforms: initialServiceCatalog?.platforms || [],
+    services: initialServiceCatalog?.services || [],
+    userRole: initialServiceCatalog?.userRole || null,
+  }))
   const [serviceCatalogError, setServiceCatalogError] = React.useState(false)
   const [serviceCatalogRetry, setServiceCatalogRetry] = React.useState(0)
 
@@ -106,6 +110,19 @@ export function AppLayout({
 
   React.useEffect(() => {
     let cancelled = false
+    const cached = peekLaravelApiCache<Partial<SidebarServiceCatalog>>("/services", true)
+    if (cached?.platforms?.length) {
+      setServiceCatalog({
+        platforms: cached.platforms || [],
+        services: cached.services || [],
+        userRole: cached.userRole || null,
+      })
+      setServiceCatalogError(false)
+      if (serviceCatalogRetry === 0) {
+        return
+      }
+    }
+
     laravelApiFetch("/services")
       .then(async (r) => {
         if (!r.ok) throw new Error(`Service catalog request failed: ${r.status}`)

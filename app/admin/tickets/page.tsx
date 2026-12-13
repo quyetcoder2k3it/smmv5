@@ -14,6 +14,17 @@ import {
   useNotify,
 } from "@/components/providers/antd-provider";
 import { laravelApiFetch } from "@/lib/api-client";
+interface Attachment {
+  id: number;
+  file_name: string;
+  file_url: string | null;
+  mime_type?: string | null;
+}
+interface AdminOption {
+  id: number;
+  name: string;
+  username: string;
+}
 interface Ticket {
   id: number;
   ticket_number: string;
@@ -29,6 +40,7 @@ interface Ticket {
   admin: { id: number; name: string } | null;
   department: string | null;
   issue: string | null;
+  attachments?: Attachment[];
   replies?: Reply[];
 }
 interface Reply {
@@ -50,6 +62,25 @@ const statusLabel: Record<string, string> = {
   resolved: "Đã giải quyết",
   closed: "Đã đóng",
 };
+const priorityLabel: Record<string, string> = {
+  low: "Thấp",
+  normal: "Bình thường",
+  high: "Cao",
+  urgent: "Khẩn cấp",
+};
+
+async function parseJson<T>(res: Response, fallback: string): Promise<T> {
+  const data = (await res.json().catch(() => ({}))) as T & {
+    error?: string;
+    message?: string;
+    errors?: Record<string, string[]>;
+  };
+  if (!res.ok) {
+    const firstErr = data.errors ? Object.values(data.errors).flat().join(", ") : "";
+    throw new Error(firstErr || data.error || data.message || `${fallback} (HTTP ${res.status})`);
+  }
+  return data;
+}
 export default function TicketsAdminPage() {
   const notify = useNotify();
   const confirm = useConfirmModal();
@@ -66,6 +97,7 @@ export default function TicketsAdminPage() {
   });
   const [filters, setFilters] = React.useState(draft);
   const [selected, setSelected] = React.useState<Ticket | null>(null);
+  const [admins, setAdmins] = React.useState<AdminOption[]>([]);
   const [detailLoading, setDetailLoading] = React.useState(false);
   const [reply, setReply] = React.useState("");
   const [sending, setSending] = React.useState(false);
@@ -73,15 +105,25 @@ export default function TicketsAdminPage() {
     let a = true;
     const p = new URLSearchParams({ ...filters, per_page: "50" });
     laravelApiFetch(`/admin/tickets-admin?${p}`)
-      .then((r) => r.json())
+      .then((r) =>
+        parseJson<{
+          items?: Ticket[];
+          departments?: Department[];
+          stats?: Record<string, number>;
+        }>(r, "Không thể tải danh sách ticket.")
+      )
       .then((d) => {
         if (a) {
-          setRows(d.items || []);
-          setDepartments(d.departments || []);
-          setStats(d.stats || {});
+          setRows(Array.isArray(d.items) ? d.items : []);
+          setDepartments(Array.isArray(d.departments) ? d.departments : []);
+          setStats(d.stats && typeof d.stats === "object" ? d.stats : {});
         }
       })
-      .catch(() => notify.error("Không thể tải ticket."))
+      .catch((e: unknown) => {
+        if (a) {
+          notify.error(e instanceof Error ? e.message : "Không thể tải ticket.");
+        }
+      })
       .finally(() => a && setLoading(false));
     return () => {
       a = false;
@@ -91,30 +133,54 @@ export default function TicketsAdminPage() {
     setDetailLoading(true);
     try {
       const r = await laravelApiFetch(`/admin/tickets-admin/${id}`);
-      const d = await r.json();
-      if (!r.ok) throw new Error(d.error);
+      const d = await parseJson<{ ticket?: Ticket; admins?: AdminOption[] }>(
+        r,
+        "Không thể tải chi tiết ticket."
+      );
+      if (!d.ticket) throw new Error("Không tìm thấy dữ liệu ticket.");
       setSelected(d.ticket);
+      setAdmins(Array.isArray(d.admins) ? d.admins : []);
     } catch (e) {
       notify.error(e instanceof Error ? e.message : "Không thể tải ticket.");
     } finally {
       setDetailLoading(false);
     }
   }
-  async function updateStatus(status: string, priority = selected?.priority) {
+  async function updateStatus(
+    status: string,
+    priority = selected?.priority,
+    adminId: number | null | undefined = selected?.admin?.id
+  ) {
     if (!selected) return;
-    const r = await laravelApiFetch(
-      `/admin/tickets-admin/${selected.id}/status`,
-      { method: "POST", body: JSON.stringify({ status, priority }) },
-    );
-    const d = await r.json();
-    if (!r.ok) return notify.error(d.message);
-    notify.success(d.message);
-    setSelected({
-      ...selected,
-      status,
-      priority: priority || selected.priority,
-    });
-    setVersion((v) => v + 1);
+    try {
+      const r = await laravelApiFetch(
+        `/admin/tickets-admin/${selected.id}/status`,
+        {
+          method: "POST",
+          body: JSON.stringify({
+            status,
+            priority,
+            admin_id: adminId ?? null,
+          }),
+        }
+      );
+      const d = await parseJson<{ message?: string; ticket?: Ticket }>(
+        r,
+        "Không thể cập nhật trạng thái ticket."
+      );
+      notify.success(d.message || "Cập nhật trạng thái ticket thành công!");
+      setSelected({
+        ...selected,
+        ...(d.ticket || {}),
+        status,
+        priority: priority || selected.priority,
+      });
+      setVersion((v) => v + 1);
+    } catch (e) {
+      notify.error(
+        e instanceof Error ? e.message : "Không thể cập nhật trạng thái."
+      );
+    }
   }
   async function sendReply(e: React.FormEvent) {
     e.preventDefault();
@@ -123,11 +189,13 @@ export default function TicketsAdminPage() {
     try {
       const r = await laravelApiFetch(
         `/admin/tickets-admin/${selected.id}/reply`,
-        { method: "POST", body: JSON.stringify({ message: reply.trim() }) },
+        { method: "POST", body: JSON.stringify({ message: reply.trim() }) }
       );
-      const d = await r.json();
-      if (!r.ok) throw new Error(d.message);
-      notify.success(d.message);
+      const d = await parseJson<{ message?: string }>(
+        r,
+        "Không thể gửi phản hồi."
+      );
+      notify.success(d.message || "Gửi phản hồi thành công!");
       setReply("");
       await openTicket(selected.id);
       setVersion((v) => v + 1);
@@ -145,14 +213,20 @@ export default function TicketsAdminPage() {
       cancelText: "Hủy",
       okButtonProps: { danger: true },
       onOk: async () => {
-        const r = await laravelApiFetch(`/admin/tickets-admin/${t.id}`, {
-          method: "DELETE",
-        });
-        const d = await r.json();
-        if (!r.ok) throw new Error(d.message);
-        notify.success(d.message);
-        setSelected(null);
-        setVersion((v) => v + 1);
+        try {
+          const r = await laravelApiFetch(`/admin/tickets-admin/${t.id}`, {
+            method: "DELETE",
+          });
+          const d = await parseJson<{ message?: string }>(
+            r,
+            "Không thể xóa ticket."
+          );
+          notify.success(d.message || "Xóa ticket thành công!");
+          setSelected(null);
+          setVersion((v) => v + 1);
+        } catch (e) {
+          notify.error(e instanceof Error ? e.message : "Không thể xóa ticket.");
+        }
       },
     });
   }
@@ -269,53 +343,61 @@ export default function TicketsAdminPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y dark:divide-[#3E4853]">
-                  {rows.map((t) => (
-                    <tr
-                      key={t.id}
-                      className="hover:bg-slate-50 dark:hover:bg-white/[.02]"
-                    >
-                      <td className="p-3">
-                        <button
-                          onClick={() => openTicket(t.id)}
-                          className="text-left"
-                        >
-                          <b className="text-[#4680FF]">#{t.ticket_number}</b>
-                          <p className="max-w-60 truncate">{t.title}</p>
-                        </button>
-                      </td>
-                      <td className="p-3">
-                        <b>{t.user?.username || t.name}</b>
-                        <div className="text-[11px] text-[#8996A4]">
-                          {t.user?.email || t.email}
-                        </div>
-                      </td>
-                      <td className="p-3">{t.department || "—"}</td>
-                      <td className="p-3">{t.priority}</td>
-                      <td className="p-3">
-                        <span className="rounded-lg bg-[#4680FF]/10 px-2 py-1 text-[#4680FF]">
-                          {statusLabel[t.status]}
-                        </span>
-                      </td>
-                      <td className="p-3">{t.admin?.name || "Chưa gán"}</td>
-                      <td className="p-3">
-                        {new Date(t.created_at).toLocaleString("vi-VN")}
-                      </td>
-                      <td className="p-3 text-right">
-                        <button
-                          onClick={() => openTicket(t.id)}
-                          className="mr-2 rounded-lg bg-cyan-50 p-2 text-cyan-600"
-                        >
-                          <MessageSquare className="size-4" />
-                        </button>
-                        <button
-                          onClick={() => remove(t)}
-                          className="rounded-lg bg-red-50 p-2 text-red-600"
-                        >
-                          <Trash2 className="size-4" />
-                        </button>
+                  {rows.length === 0 ? (
+                    <tr>
+                      <td colSpan={8} className="p-10 text-center text-[#8996A4]">
+                        Chưa có ticket nào.
                       </td>
                     </tr>
-                  ))}
+                  ) : (
+                    rows.map((t) => (
+                      <tr
+                        key={t.id}
+                        className="hover:bg-slate-50 dark:hover:bg-white/[.02]"
+                      >
+                        <td className="p-3">
+                          <button
+                            onClick={() => openTicket(t.id)}
+                            className="text-left"
+                          >
+                            <b className="text-[#4680FF]">#{t.ticket_number}</b>
+                            <p className="max-w-60 truncate">{t.title}</p>
+                          </button>
+                        </td>
+                        <td className="p-3">
+                          <b>{t.user?.username || t.name}</b>
+                          <div className="text-[11px] text-[#8996A4]">
+                            {t.user?.email || t.email}
+                          </div>
+                        </td>
+                        <td className="p-3">{t.department || "—"}</td>
+                        <td className="p-3">{priorityLabel[t.priority] || t.priority}</td>
+                        <td className="p-3">
+                          <span className="rounded-lg bg-[#4680FF]/10 px-2 py-1 text-[#4680FF]">
+                            {statusLabel[t.status] || t.status}
+                          </span>
+                        </td>
+                        <td className="p-3">{t.admin?.name || "Chưa gán"}</td>
+                        <td className="p-3">
+                          {new Date(t.created_at).toLocaleString("vi-VN")}
+                        </td>
+                        <td className="p-3 text-right">
+                          <button
+                            onClick={() => openTicket(t.id)}
+                            className="mr-2 rounded-lg bg-cyan-50 p-2 text-cyan-600"
+                          >
+                            <MessageSquare className="size-4" />
+                          </button>
+                          <button
+                            onClick={() => remove(t)}
+                            className="rounded-lg bg-red-50 p-2 text-red-600"
+                          >
+                            <Trash2 className="size-4" />
+                          </button>
+                        </td>
+                      </tr>
+                    ))
+                  )}
                 </tbody>
               </table>
             </div>
@@ -341,6 +423,23 @@ export default function TicketsAdminPage() {
                   <div className="rounded-xl bg-slate-50 p-4 text-[13px] whitespace-pre-wrap dark:bg-[#131920]">
                     {selected.content}
                   </div>
+                  {selected.attachments && selected.attachments.length > 0 && (
+                    <div className="mt-3 flex flex-wrap gap-2">
+                      {selected.attachments.map((att) =>
+                        att.file_url ? (
+                          <a
+                            key={att.id}
+                            href={att.file_url}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="rounded-lg border px-2.5 py-1 text-[12px] text-[#4680FF] hover:underline dark:border-[#3E4853]"
+                          >
+                            {att.file_name}
+                          </a>
+                        ) : null
+                      )}
+                    </div>
+                  )}
                   <div className="mt-4 space-y-3">
                     {selected.replies?.map((r) => (
                       <div
@@ -404,6 +503,29 @@ export default function TicketsAdminPage() {
                       <option value="urgent">Khẩn cấp</option>
                     </select>
                   </label>
+                  {admins.length > 0 && (
+                    <label className="block text-[12px] font-semibold">
+                      Phụ trách
+                      <select
+                        value={selected.admin?.id ?? ""}
+                        onChange={(e) =>
+                          updateStatus(
+                            selected.status,
+                            selected.priority,
+                            e.target.value ? Number(e.target.value) : null
+                          )
+                        }
+                        className={`${INPUT} mt-1`}
+                      >
+                        <option value="">Chưa gán</option>
+                        {admins.map((ad) => (
+                          <option key={ad.id} value={ad.id}>
+                            {ad.name || ad.username}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
                   <div className="rounded-xl border p-3 text-[12px] dark:border-[#3E4853]">
                     <TicketIcon className="mb-2 text-[#4680FF]" />
                     <p>

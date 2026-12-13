@@ -2,10 +2,8 @@
 
 import * as React from "react"
 import Link from "next/link"
-import { Button, Modal } from "antd"
 import {
   AlertTriangle,
-  Bell,
   CreditCard,
   Crown,
   ShoppingCart,
@@ -19,7 +17,6 @@ import {
   type SessionUser,
   type SessionUserSummary,
 } from "@/lib/types"
-import { sanitizeHtml } from "@/lib/sanitize-html"
 
 interface NavPlatform {
   id: number
@@ -90,32 +87,6 @@ export function DashboardShell({
   initialData: DashboardPayload
 }) {
   const data = initialData
-  const [noticeModalOpen, setNoticeModalOpen] = React.useState(false)
-
-  React.useEffect(() => {
-    const enabled = data.settings?.status_notice === "on"
-    const content = (data.settings?.notice_modal || "").trim()
-    if (!enabled || !content) return
-
-    const timer = window.setTimeout(() => {
-      const hideUntil = Number(
-        localStorage.getItem("smmtop_hide_notice_modal_until") || 0
-      )
-      if (Date.now() > hideUntil) {
-        setNoticeModalOpen(true)
-      }
-    }, 0)
-    return () => window.clearTimeout(timer)
-  }, [data])
-
-  function handleHideNoticeFor2Hours() {
-    localStorage.setItem(
-      "smmtop_hide_notice_modal_until",
-      String(Date.now() + 2 * 60 * 60 * 1000)
-    )
-    setNoticeModalOpen(false)
-  }
-
   const user = data?.user ?? initialUser
   const stats = data.stats
   const levelLabel =
@@ -279,58 +250,6 @@ export function DashboardShell({
           recentOrders={data.statistics?.recentOrders || []}
         />
       </div>
-
-      {/* System Notice Pop-up Modal */}
-      <Modal
-        open={noticeModalOpen}
-        onCancel={() => setNoticeModalOpen(false)}
-        footer={null}
-        width={560}
-        centered
-        destroyOnHidden
-        title={<span className="sr-only">Thông báo hệ thống</span>}
-      >
-        <div className="pt-1">
-          <div className="flex items-center gap-3 border-b border-slate-100 pb-3.5 dark:border-white/[0.08]">
-            <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-600 dark:bg-blue-500/15 dark:text-blue-400">
-              <Bell className="size-5" />
-            </div>
-            <div>
-              <h3 className="text-[16px] font-bold text-slate-900 dark:text-white">
-                Thông báo hệ thống
-              </h3>
-              <p className="text-[12px] text-slate-500 dark:text-slate-400">
-                Tin tức &amp; cập nhật mới nhất từ {data?.settings?.site_name || "SMMV5"}
-              </p>
-            </div>
-          </div>
-
-          <div
-            className="prose prose-sm max-h-[60vh] max-w-none overflow-y-auto py-4 text-[13.5px] leading-relaxed whitespace-pre-line text-slate-700 dark:prose-invert dark:text-slate-200"
-            dangerouslySetInnerHTML={{
-              __html: sanitizeHtml(data?.settings?.notice_modal),
-            }}
-          />
-
-          <div className="flex flex-wrap items-center justify-end gap-2 border-t border-slate-100 pt-3.5 dark:border-white/[0.08]">
-            <Button
-              size="middle"
-              onClick={handleHideNoticeFor2Hours}
-              className="!rounded-lg !font-medium"
-            >
-              Không hiện lại trong 2 giờ
-            </Button>
-            <Button
-              type="primary"
-              size="middle"
-              onClick={() => setNoticeModalOpen(false)}
-              className="!rounded-lg !px-5 !font-semibold"
-            >
-              Đã hiểu
-            </Button>
-          </div>
-        </div>
-      </Modal>
     </AppLayout>
   )
 }

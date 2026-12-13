@@ -326,10 +326,10 @@ function SidebarInner({
         </div>
 
         
-        {/* <div className="space-y-1">
+        <div className="space-y-1">
           {!collapsed && (
             <div className="px-2.5 pb-1 text-[11px] font-semibold tracking-wider text-[#787c99] uppercase">
-             Dịch Vụ
+              Dịch Vụ
             </div>
           )}
 
@@ -391,6 +391,7 @@ function SidebarInner({
                         <Link
                           key={svc.id}
                           href={targetHref}
+                          prefetch={true}
                           onClick={onCloseMobile}
                           className={cn(
                             "flex items-start gap-3 rounded-lg px-2 py-1.5 text-[13px] leading-snug transition-colors",
@@ -413,7 +414,7 @@ function SidebarInner({
               </div>
             )
           })}
-        </div> */}
+        </div>
 
         {/* TIỆN ÍCH & QUẢN LÝ */}
         <div className="space-y-1">

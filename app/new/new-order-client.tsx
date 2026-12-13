@@ -45,7 +45,7 @@ import { AdminAttributeBadges } from "@/components/ui/admin-attribute-badges"
 import { useNotify } from "@/components/providers/antd-provider"
 import { useCurrency } from "@/components/providers/currency-provider"
 import { SearchableSelect } from "@/components/ui/searchable-select"
-import { laravelApiFetch } from "@/lib/api-client"
+import { laravelApiFetch, peekLaravelApiCache } from "@/lib/api-client"
 import { getUploadThumbnailUrl } from "@/lib/image-optimization"
 import { sanitizeHtml } from "@/lib/sanitize-html"
 import { formatVnd, type SessionUser } from "@/lib/types"
@@ -192,19 +192,46 @@ export function NewOrderClient({
     [formatPrice]
   )
 
-  const [loading, setLoading] = React.useState(true)
+  const initialCatalog = React.useMemo(
+    () =>
+      peekLaravelApiCache<{
+        platforms?: PlatformItem[]
+        services?: CategoryItem[]
+        servers?: ServiceItem[]
+      }>("/services"),
+    []
+  )
+  const initialPlatforms = initialCatalog?.platforms || []
+  const initialCategories = initialCatalog?.services || []
+  const initialServices = initialCatalog?.servers || []
+  const initialFirstPlatform = initialPlatforms[0]
+  const initialFirstCategory = initialFirstPlatform
+    ? initialCategories.find((c) => c.platform_id === initialFirstPlatform.id)
+    : undefined
+  const initialFirstService = initialFirstCategory
+    ? initialServices.find((s) => s.service_id === initialFirstCategory.id)
+    : undefined
+
+  const [loading, setLoading] = React.useState(initialPlatforms.length === 0)
   const [submitting, setSubmitting] = React.useState(false)
   const [user, setUser] = React.useState<SessionUser | null>(initialUser)
   const [monthDeposit, setMonthDeposit] = React.useState(0)
   const [noticeBanner, setNoticeBanner] = React.useState<string | null>(null)
 
-  const [platforms, setPlatforms] = React.useState<PlatformItem[]>([])
-  const [categories, setCategories] = React.useState<CategoryItem[]>([])
-  const [services, setServices] = React.useState<ServiceItem[]>([])
+  const [platforms, setPlatforms] = React.useState<PlatformItem[]>(initialPlatforms)
+  const [categories, setCategories] = React.useState<CategoryItem[]>(initialCategories)
+  const [services, setServices] = React.useState<ServiceItem[]>(initialServices)
 
-  const [selectedPlatformId, setSelectedPlatformId] = React.useState<number | undefined>()
-  const [selectedCategoryId, setSelectedCategoryId] = React.useState<number | undefined>()
-  const [selectedServiceId, setSelectedServiceId] = React.useState<number | undefined>()
+  const [selectedPlatformId, setSelectedPlatformId] = React.useState<number | undefined>(
+    initialFirstPlatform?.id
+  )
+  const [selectedCategoryId, setSelectedCategoryId] = React.useState<number | undefined>(
+    initialFirstCategory?.id
+  )
+  const [selectedServiceId, setSelectedServiceId] = React.useState<number | undefined>(
+    initialFirstService?.id
+  )
+  const hasInitializedSelectionRef = React.useRef(Boolean(initialFirstPlatform))
 
   const [orderMode, setOrderMode] = React.useState<"one" | "many">("one")
   const [link, setLink] = React.useState("")
@@ -260,10 +287,19 @@ export function NewOrderClient({
   }
 
   const loadData = React.useCallback(async () => {
-    setLoading(true)
+    const cachedCatalog = peekLaravelApiCache<{
+      platforms?: PlatformItem[]
+      services?: CategoryItem[]
+      servers?: ServiceItem[]
+    }>("/services", true)
+    if (!cachedCatalog?.platforms?.length) {
+      setLoading(true)
+    }
     try {
       const [svcRes, statRes] = await Promise.all([
-        laravelApiFetch("/services").then((r) => r.json()).catch(() => ({})),
+        cachedCatalog
+          ? Promise.resolve(cachedCatalog)
+          : laravelApiFetch("/services").then((r) => r.json()).catch(() => ({})),
         laravelApiFetch("/statistics").then((r) => r.json()).catch(() => ({})),
       ])
 
@@ -283,7 +319,8 @@ export function NewOrderClient({
         setNoticeBanner(statRes.settings.notice_banner)
       }
 
-      if (pList.length > 0 && !selectedPlatformId) {
+      if (pList.length > 0 && !hasInitializedSelectionRef.current) {
+        hasInitializedSelectionRef.current = true
         const firstP = pList[0]
         setSelectedPlatformId(firstP.id)
         const firstC = cList.find((c) => c.platform_id === firstP.id)
@@ -299,7 +336,7 @@ export function NewOrderClient({
     } finally {
       setLoading(false)
     }
-  }, [selectedPlatformId])
+  }, [])
 
   React.useEffect(() => {
     loadData()

@@ -9,7 +9,53 @@ const CACHEABLE_GET_PATHS = new Set([
   "/api/v2/auth/me",
   "/api/v2/dashboard",
 ])
-const SERVICE_CATALOG_CACHE_TTL_MS = 30 * 1000
+const SERVICE_CATALOG_CACHE_TTL_MS = 10 * 60 * 1000
+const SERVICE_CATALOG_STORAGE_PREFIX = "smmv5_services_catalog_v1::"
+
+function getServicesStorageKey(cacheKey: string): string {
+  const host =
+    typeof window !== "undefined" ? window.location.hostname.replace(/^www\./i, "") : "ssr"
+  return `${SERVICE_CATALOG_STORAGE_PREFIX}${host}::${cacheKey}`
+}
+
+function readPersistentServicesCache(cacheKey: string): CachedEntry | null {
+  if (typeof window === "undefined") return null
+  try {
+    const raw = window.localStorage.getItem(getServicesStorageKey(cacheKey))
+    if (!raw) return null
+    const parsed = JSON.parse(raw) as CachedEntry
+    if (!parsed || typeof parsed.bodyText !== "string" || parsed.expiresAt <= Date.now()) {
+      window.localStorage.removeItem(getServicesStorageKey(cacheKey))
+      return null
+    }
+    return parsed
+  } catch {
+    return null
+  }
+}
+
+function writePersistentServicesCache(cacheKey: string, entry: CachedEntry): void {
+  if (typeof window === "undefined") return
+  try {
+    window.localStorage.setItem(getServicesStorageKey(cacheKey), JSON.stringify(entry))
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+function clearPersistentServicesCache(): void {
+  if (typeof window === "undefined") return
+  try {
+    for (let i = window.localStorage.length - 1; i >= 0; i--) {
+      const k = window.localStorage.key(i)
+      if (k && k.startsWith(SERVICE_CATALOG_STORAGE_PREFIX)) {
+        window.localStorage.removeItem(k)
+      }
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
 
 interface CachedEntry {
   expiresAt: number
@@ -21,9 +67,48 @@ interface CachedEntry {
 const getCache = new Map<string, CachedEntry>()
 const inFlight = new Map<string, Promise<CachedEntry>>()
 
-export function clearLaravelApiCache(): void {
-  getCache.clear()
-  inFlight.clear()
+export function clearLaravelApiCache(keepServicesCatalog = false): void {
+  if (!keepServicesCatalog) {
+    getCache.clear()
+    inFlight.clear()
+    clearPersistentServicesCache()
+    return
+  }
+  for (const key of Array.from(getCache.keys())) {
+    if (!key.startsWith("/api/v2/services::")) {
+      getCache.delete(key)
+    }
+  }
+  for (const key of Array.from(inFlight.keys())) {
+    if (!key.startsWith("/api/v2/services::")) {
+      inFlight.delete(key)
+    }
+  }
+}
+
+export function peekLaravelApiCache<T>(path: string, allowPersistentStorage = false): T | null {
+  let cleanPath = path.startsWith("/") ? path : `/${path}`
+  if (!cleanPath.startsWith("/api/")) {
+    cleanPath = `/api/v2${cleanPath}`
+  }
+  const token = getClientToken()
+  const cacheKey = `${cleanPath}::${token || "guest"}`
+  let cached = getCache.get(cacheKey)
+  if ((!cached || cached.expiresAt <= Date.now()) && allowPersistentStorage && cleanPath === "/api/v2/services") {
+    const persisted = readPersistentServicesCache(cacheKey)
+    if (persisted) {
+      getCache.set(cacheKey, persisted)
+      cached = persisted
+    }
+  }
+  if (!cached || cached.expiresAt <= Date.now() || cached.status < 200 || cached.status >= 300) {
+    return null
+  }
+  try {
+    return JSON.parse(cached.bodyText) as T
+  } catch {
+    return null
+  }
 }
 
 export function getApiBaseUrl(): string {
@@ -81,14 +166,22 @@ export async function laravelApiFetch(
   const token = getClientToken()
 
   if (method !== "GET" && method !== "HEAD") {
-    clearLaravelApiCache()
+    const isAdminMutation = pathOnly.startsWith("/api/v2/admin/")
+    clearLaravelApiCache(!isAdminMutation)
   }
 
   const shouldDedupe = method === "GET" && CACHEABLE_GET_PATHS.has(pathOnly)
   const cacheKey = `${cleanPath}::${token || "guest"}`
 
   if (shouldDedupe) {
-    const cached = getCache.get(cacheKey)
+    let cached = getCache.get(cacheKey)
+    if ((!cached || cached.expiresAt <= Date.now()) && pathOnly === "/api/v2/services") {
+      const persisted = readPersistentServicesCache(cacheKey)
+      if (persisted) {
+        getCache.set(cacheKey, persisted)
+        cached = persisted
+      }
+    }
     if (cached && cached.expiresAt > Date.now()) {
       return buildResponseFromCache(cached)
     }
@@ -138,6 +231,9 @@ export async function laravelApiFetch(
       }
       if (res.ok) {
         getCache.set(cacheKey, entry)
+        if (pathOnly === "/api/v2/services") {
+          writePersistentServicesCache(cacheKey, entry)
+        }
       }
       return entry
     })

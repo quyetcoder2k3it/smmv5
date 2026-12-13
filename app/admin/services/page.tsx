@@ -912,14 +912,12 @@ export default function AdminServicesPage() {
                           </button>
                         ) : (
                           <>
-                            <a
-                              href={`${laravelBase}/admin/services/${s.id}/edit`}
-                              target="_blank"
-                              rel="noreferrer"
+                            <Link
+                              href={`/admin/services/${s.id}/edit`}
                               className="inline-flex items-center gap-1 rounded-lg border border-[#DBE0E5] px-2.5 py-1.5 text-[12px] font-semibold text-[#4680FF] dark:border-[#3E4853]"
                             >
-                              <Pencil className="size-3.5" /> Sửa <ExternalLink className="size-3 opacity-60" />
-                            </a>
+                              <Pencil className="size-3.5" /> Sửa
+                            </Link>
                             <button
                               type="button"
                               onClick={() => deleteOne(s)}
