@@ -9,6 +9,7 @@ const CACHEABLE_GET_PATHS = new Set([
   "/api/v2/auth/me",
   "/api/v2/dashboard",
 ])
+const SERVICE_CATALOG_CACHE_TTL_MS = 5 * 60 * 1000
 
 interface CachedEntry {
   expiresAt: number
@@ -125,8 +126,12 @@ export async function laravelApiFetch(
   const promise = doFetch()
     .then(async (res) => {
       const bodyText = await res.text()
+      let cacheTtlMs = res.ok ? 8000 : 1000
+      if (res.ok && pathOnly === "/api/v2/services") {
+        cacheTtlMs = SERVICE_CATALOG_CACHE_TTL_MS
+      }
       const entry: CachedEntry = {
-        expiresAt: Date.now() + (res.ok ? 8000 : 1000),
+        expiresAt: Date.now() + cacheTtlMs,
         status: res.status,
         contentType: res.headers.get("content-type") || "application/json",
         bodyText,

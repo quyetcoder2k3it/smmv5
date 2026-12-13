@@ -38,6 +38,7 @@ interface SidebarProps {
   onToggleCollapse: () => void
   mobileOpen: boolean
   onCloseMobile: () => void
+  serviceCatalog: SidebarServiceCatalog
 }
 
 interface PlatformItem {
@@ -52,6 +53,12 @@ interface ServiceItem {
   platform_id: number
   name: string
   slug: string
+}
+
+export interface SidebarServiceCatalog {
+  platforms: PlatformItem[]
+  services: ServiceItem[]
+  userRole: string | null
 }
 
 const financeNavItems = [
@@ -140,6 +147,7 @@ function SidebarInner({
   onToggleCollapse,
   mobileOpen,
   onCloseMobile,
+  serviceCatalog,
 }: SidebarProps) {
   const pathname = usePathname()
   const searchParams = useSearchParams()
@@ -153,9 +161,7 @@ function SidebarInner({
       ? pathParts[2]
       : searchParams.get("service")
 
-  const [platforms, setPlatforms] = React.useState<PlatformItem[]>([])
-  const [services, setServices] = React.useState<ServiceItem[]>([])
-  const [userRole, setUserRole] = React.useState<string | null>(null)
+  const { platforms, services, userRole } = serviceCatalog
   const [openPlatformIds, setOpenPlatformIds] = React.useState<number[]>([])
   const [brandLogo, setBrandLogo] = React.useState<string | null>(null)
   const [brandFavicon, setBrandFavicon] = React.useState<string | null>(null)
@@ -193,26 +199,6 @@ function SidebarInner({
     window.addEventListener("app:branding-updated", loadBranding)
     return () => window.removeEventListener("app:branding-updated", loadBranding)
   }, [])
-
-  React.useEffect(() => {
-    laravelApiFetch("/services")
-      .then((r) => r.json())
-      .then((d: { platforms?: PlatformItem[]; services?: ServiceItem[]; userRole?: string }) => {
-        const pList = d.platforms || []
-        setPlatforms(pList)
-        setServices(d.services || [])
-        setUserRole(d.userRole || null)
-        if (activePlatformSlug) {
-          const found = pList.find((p) => p.slug === activePlatformSlug)
-          if (found) {
-            setOpenPlatformIds((prev) =>
-              prev.includes(found.id) ? prev : [...prev, found.id]
-            )
-          }
-        }
-      })
-      .catch(() => {})
-  }, [activePlatformSlug])
 
   function togglePlatform(id: number) {
     setOpenPlatformIds((prev) =>

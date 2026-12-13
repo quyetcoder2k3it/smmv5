@@ -458,6 +458,12 @@ export function ServiceOrderView({
   const activeService = services.find((s) => s.id === selectedService)
   const activeServer = servers.find((sv) => sv.id === selectedServer)
 
+  React.useEffect(() => {
+    if (activePlatform && activeService) {
+      document.title = `${activeService.name} - ${activePlatform.name}`
+    }
+  }, [activePlatform, activeService])
+
   const serverListRef = React.useRef<HTMLDivElement | null>(null)
   const [canScrollMoreServers, setCanScrollMoreServers] = React.useState(false)
 
@@ -1280,29 +1286,31 @@ export function ServiceOrderView({
   return (
     <AppLayout>
       {/* Page Header Bar */}
-      <div className="flex flex-wrap items-center gap-3">
-        <Link
-          href="/"
-          className="inline-flex size-10 shrink-0 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-700 shadow-xs transition-colors hover:bg-slate-50 dark:border-white/10 dark:bg-[#15171c] dark:text-slate-200"
-        >
-          <ArrowLeft className="size-4.5" />
-        </Link>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+        <div className="flex min-w-0 items-center gap-3 sm:flex-1">
+          <Link
+            href="/"
+            className="inline-flex size-10 shrink-0 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-700 shadow-xs transition-colors hover:bg-slate-50 dark:border-white/10 dark:bg-[#15171c] dark:text-slate-200"
+          >
+            <ArrowLeft className="size-4.5" />
+          </Link>
 
-        <div className="min-w-0 flex-1">
-          <h1 className="text-[18px] font-bold tracking-tight text-slate-900 uppercase dark:text-slate-100">
-            Khởi tạo đơn hàng Social
-          </h1>
-          <p className="mt-0.5 text-[13px] font-medium text-slate-500 dark:text-slate-400">
-            Hãy khởi tạo đơn hàng theo đúng thông tin yêu cầu và hệ thống sẽ tự động xử lý
-          </p>
+          <div className="min-w-0 flex-1">
+            <h1 className="text-[18px] font-bold tracking-tight text-slate-900 uppercase dark:text-slate-100">
+              Khởi tạo đơn hàng Social
+            </h1>
+            <p className="mt-0.5 text-[13px] font-medium text-slate-500 dark:text-slate-400">
+              Hãy khởi tạo đơn hàng theo đúng thông tin yêu cầu và hệ thống sẽ tự động xử lý
+            </p>
+          </div>
         </div>
 
-        <div className="inline-flex items-center gap-1.5 rounded-2xl border border-slate-200/90 bg-slate-50 p-1 shadow-2xs dark:border-white/10 dark:bg-[#15171c]">
+        <div className="inline-flex w-full items-center gap-1.5 rounded-2xl border border-slate-200/90 bg-slate-50 p-1 shadow-2xs dark:border-white/10 dark:bg-[#15171c] sm:w-auto">
           <button
             type="button"
             onClick={() => setPageTab("create")}
             className={cn(
-              "inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-[13px] font-semibold transition-all",
+              "inline-flex min-w-0 flex-1 items-center justify-center gap-1.5 rounded-xl px-2 py-2 text-[12px] font-semibold whitespace-nowrap transition-all sm:flex-none sm:px-3.5 sm:text-[13px]",
               pageTab === "create"
                 ? "bg-blue-600 text-white shadow-xs"
                 : "text-slate-600 hover:text-slate-900 dark:text-slate-300"
@@ -1314,7 +1322,7 @@ export function ServiceOrderView({
             type="button"
             onClick={() => setPageTab("view")}
             className={cn(
-              "inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-[13px] font-semibold transition-all",
+              "inline-flex min-w-0 flex-1 items-center justify-center gap-1.5 rounded-xl px-2 py-2 text-[12px] font-semibold whitespace-nowrap transition-all sm:flex-none sm:px-3.5 sm:text-[13px]",
               pageTab === "view"
                 ? "bg-blue-600 text-white shadow-xs"
                 : "text-slate-600 hover:text-slate-900 dark:text-slate-300"

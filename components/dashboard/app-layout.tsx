@@ -2,9 +2,10 @@
 
 import * as React from "react"
 import Link from "next/link"
+import { usePathname } from "next/navigation"
 import { Modal } from "antd"
 import { AlertTriangle, BellRing, Check, ShieldCheck, Wrench, X } from "lucide-react"
-import { Sidebar } from "./sidebar"
+import { Sidebar, type SidebarServiceCatalog } from "./sidebar"
 import { Header } from "./header"
 import { SupportWidget } from "./support-widget"
 import { SiteFooter } from "@/components/site-footer"
@@ -23,6 +24,10 @@ export function AppLayout({
   const [sidebarCollapsed, setSidebarCollapsed] = React.useState(false)
   const [mobileMenuOpen, setMobileMenuOpen] = React.useState(false)
   const { activeCurrency } = useCurrency()
+  const pathname = usePathname()
+  const hasCustomNoticeModal = ["/new", "/service/facebook"].includes(
+    pathname.replace(/\/+$/, "")
+  )
 
   const [maintenanceMode, setMaintenanceMode] = React.useState(false)
   const [isAdmin, setIsAdmin] = React.useState(initialUser?.role === "admin")
@@ -33,6 +38,11 @@ export function AppLayout({
   const [mobileFooterEnabled, setMobileFooterEnabled] = React.useState(true)
   const [modalNotification, setModalNotification] = React.useState("")
   const [notificationModalOpen, setNotificationModalOpen] = React.useState(false)
+  const [serviceCatalog, setServiceCatalog] = React.useState<SidebarServiceCatalog>({
+    platforms: [],
+    services: [],
+    userRole: null,
+  })
 
   function dismissNotificationModal() {
     setNotificationModalOpen(false)
@@ -77,11 +87,30 @@ export function AppLayout({
         ? String(notifications.modal.content || "").trim()
         : ""
       setModalNotification(modalContent)
-      if (modalContent) {
+      if (modalContent && !hasCustomNoticeModal) {
         const seenContent = window.sessionStorage.getItem("client:modal-notification")
         if (seenContent !== modalContent) setNotificationModalOpen(true)
       }
     })
+    return () => {
+      cancelled = true
+    }
+  }, [hasCustomNoticeModal])
+
+  React.useEffect(() => {
+    let cancelled = false
+    laravelApiFetch("/services")
+      .then((r) => r.json())
+      .then((data: Partial<SidebarServiceCatalog>) => {
+        if (cancelled) return
+        setServiceCatalog({
+          platforms: data.platforms || [],
+          services: data.services || [],
+          userRole: data.userRole || null,
+        })
+      })
+      .catch(() => {})
+
     return () => {
       cancelled = true
     }
@@ -163,6 +192,7 @@ export function AppLayout({
         onToggleCollapse={() => setSidebarCollapsed((prev) => !prev)}
         mobileOpen={mobileMenuOpen}
         onCloseMobile={() => setMobileMenuOpen(false)}
+        serviceCatalog={serviceCatalog}
       />
 
       <div className="flex min-w-0 flex-1 flex-col">
@@ -199,7 +229,7 @@ export function AppLayout({
       {supportPopupEnabled && <SupportWidget />}
 
       <Modal
-        open={notificationModalOpen}
+        open={notificationModalOpen && !hasCustomNoticeModal}
         onCancel={dismissNotificationModal}
         footer={null}
         centered
