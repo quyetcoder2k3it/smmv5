@@ -325,8 +325,8 @@ function SidebarInner({
           })}
         </div>
 
-        {/* DỊCH VỤ MẠNG XÃ HỘI (Exact accordion style from screenshot) */}
-        <div className="space-y-1">
+        
+        {/* <div className="space-y-1">
           {!collapsed && (
             <div className="px-2.5 pb-1 text-[11px] font-semibold tracking-wider text-[#787c99] uppercase">
              Dịch Vụ
@@ -413,7 +413,7 @@ function SidebarInner({
               </div>
             )
           })}
-        </div>
+        </div> */}
 
         {/* TIỆN ÍCH & QUẢN LÝ */}
         <div className="space-y-1">
