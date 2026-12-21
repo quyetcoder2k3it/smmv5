@@ -78,7 +78,7 @@ export const dictionaries = {
     "header.no_notifications": "No new notifications yet.",
     "header.view_all_home": "View all on Dashboard →",
     "header.open_menu": "Open navigation menu",
-    "header.notice_from": "Notice from {siteName}",
+    "header.notice_from": "Notice",
     "header.maintenance_banner":
       "Maintenance Mode is active — Only Administrators can access the site.",
 
@@ -255,7 +255,7 @@ export const dictionaries = {
     "header.no_notifications": "Chưa có thông báo mới nào.",
     "header.view_all_home": "Xem tất cả tại Trang chủ →",
     "header.open_menu": "Mở menu điều hướng",
-    "header.notice_from": "Thông báo từ {siteName}",
+    "header.notice_from": "Thông báo",
     "header.maintenance_banner":
       "Hệ thống đang bật Chế độ Bảo trì — Chỉ Quản trị viên có thể truy cập.",
 
@@ -432,7 +432,7 @@ export const dictionaries = {
     "header.no_notifications": "暂无新通知。",
     "header.view_all_home": "在仪表盘查看全部 →",
     "header.open_menu": "打开导航菜单",
-    "header.notice_from": "来自 {siteName} 的通知",
+    "header.notice_from": "通知",
     "header.maintenance_banner": "系统维护模式已开启 — 仅管理员可访问。",
 
     // User Menu
@@ -606,7 +606,7 @@ export const dictionaries = {
     "header.no_notifications": "ยังไม่มีการแจ้งเตือนใหม่",
     "header.view_all_home": "ดูทั้งหมดที่แดชบอร์ด →",
     "header.open_menu": "เปิดเมนูนำทาง",
-    "header.notice_from": "ประกาศจาก {siteName}",
+    "header.notice_from": "ประกาศ",
     "header.maintenance_banner": "โหมดปิดปรับปรุงกำลังทำงาน — เฉพาะผู้ดูแลระบบเท่านั้นที่เข้าถึงได้",
 
     // User Menu
@@ -780,7 +780,7 @@ export const dictionaries = {
     "header.no_notifications": "अभी तक कोई नई सूचना नहीं है।",
     "header.view_all_home": "डैशबोर्ड पर सभी देखें →",
     "header.open_menu": "नेविगेशन मेनू खोलें",
-    "header.notice_from": "{siteName} की ओर से सूचना",
+    "header.notice_from": "सूचना",
     "header.maintenance_banner": "रखरखाव मोड सक्रिय है — केवल प्रशासक ही साइट तक पहुंच सकते हैं।",
 
     // User Menu
@@ -954,7 +954,7 @@ export const dictionaries = {
     "header.no_notifications": "لا توجد إشعارات جديدة حالياً.",
     "header.view_all_home": "عرض الكل في لوحة التحكم ←",
     "header.open_menu": "فتح قائمة التنقل",
-    "header.notice_from": "إشعار من {siteName}",
+    "header.notice_from": "إشعار",
     "header.maintenance_banner": "وضع الصيانة نشط — يمكن للمسؤولين فقط الوصول إلى الموقع.",
 
     // User Menu
