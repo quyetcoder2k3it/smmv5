@@ -226,6 +226,37 @@ export default function AdminCategoriesPage() {
     })
   }
 
+  function confirmDeleteAllCategories() {
+    const action = async () => {
+      try {
+        const response = await laravelApiFetch("/admin/categories/delete-all", {
+          method: "POST",
+          body: JSON.stringify({}),
+        })
+        const data = await parseResponse<{ message?: string }>(response)
+        messageApi.success(data.message || "Đã xóa tất cả danh mục!")
+        refresh()
+      } catch (error) {
+        messageApi.error(error instanceof Error ? error.message : "Không thể xóa tất cả danh mục.")
+      }
+    }
+
+    const msg =
+      "Bạn có chắc chắn muốn xóa TẤT CẢ danh mục? Hành động này không thể hoàn tác và các dịch vụ thuộc danh mục cũng có thể bị ảnh hưởng."
+    if (!confirmModal) {
+      if (window.confirm(msg)) void action()
+      return
+    }
+    confirmModal.confirm({
+      title: "Xác nhận xóa tất cả danh mục",
+      content: msg,
+      okText: "Xóa tất cả",
+      cancelText: "Hủy",
+      okButtonProps: { danger: true },
+      onOk: action,
+    })
+  }
+
   async function persistOrder(reorderedCategories: CategoryRow[], platformId: number) {
     let nextOrder = 0
     const categoriesWithOrder = reorderedCategories.map((category) => {
@@ -294,15 +325,27 @@ export default function AdminCategoriesPage() {
             Chế độ Đồng bộ hóa
           </span>
         ) : (
-          <button
-            type="button"
-            onClick={openCreateForm}
-            disabled={platforms.length === 0}
-            className="inline-flex h-9.5 items-center gap-1.5 rounded-xl bg-[#4680FF] px-3.5 text-[12.5px] font-semibold text-white hover:bg-[#376DFF] disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            <Plus className="size-4" />
-            Thêm danh mục
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            {categories.length > 0 && (
+              <button
+                type="button"
+                onClick={confirmDeleteAllCategories}
+                className="inline-flex h-9.5 items-center gap-1.5 rounded-xl bg-[#EF4444] px-3.5 text-[12.5px] font-semibold text-white hover:bg-[#DC2626]"
+              >
+                <Trash2 className="size-4" />
+                Xóa tất cả
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={openCreateForm}
+              disabled={platforms.length === 0}
+              className="inline-flex h-9.5 items-center gap-1.5 rounded-xl bg-[#4680FF] px-3.5 text-[12.5px] font-semibold text-white hover:bg-[#376DFF] disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <Plus className="size-4" />
+              Thêm danh mục
+            </button>
+          </div>
         )}
       </div>
 

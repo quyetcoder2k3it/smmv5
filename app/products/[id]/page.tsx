@@ -25,6 +25,7 @@ import {
 import { AppLayout } from "@/components/dashboard/app-layout"
 import { useNotify } from "@/components/providers/antd-provider"
 import { useCurrency } from "@/components/providers/currency-provider"
+import { useI18n } from "@/components/providers/i18n-provider"
 import { laravelApiFetch } from "@/lib/api-client"
 import { getUploadThumbnailUrl } from "@/lib/image-optimization"
 import { sanitizeHtml } from "@/lib/sanitize-html"
@@ -58,6 +59,7 @@ export default function ProductDetailPurchasePage() {
   const initialProductId = Number(params?.id || 0)
   const messageApi = useNotify()
   const { formatPrice } = useCurrency()
+  const { pick } = useI18n()
 
   const [loading, setLoading] = React.useState(true)
   const [categories, setCategories] = React.useState<ProductCategoryItem[]>([])
@@ -410,8 +412,15 @@ export default function ProductDetailPurchasePage() {
                     ) : (
                       <>
                         <Zap className="size-3.5 fill-current text-emerald-500" />
-                        <span className="font-semibold text-emerald-500">Giao ngay</span>
-                        <span>· Kho còn {selectedProduct.stock}</span>
+                        <span className="font-semibold text-emerald-500">
+                          {pick("Instant Delivery", "Giao ngay")}
+                        </span>
+                        <span>
+                          {pick(
+                            `· In stock: ${selectedProduct.stock}`,
+                            `· Kho còn ${selectedProduct.stock}`
+                          )}
+                        </span>
                       </>
                     )}
                   </div>
@@ -485,7 +494,12 @@ export default function ProductDetailPurchasePage() {
                                   ) : (
                                     <>
                                       <Zap className="size-3 text-emerald-500" />
-                                      <span>Giao ngay · Kho {prod.stock}</span>
+                                      <span>
+                                        {pick(
+                                          `Instant Delivery · Stock ${prod.stock}`,
+                                          `Giao ngay · Kho ${prod.stock}`
+                                        )}
+                                      </span>
                                     </>
                                   )}
                                 </div>
@@ -803,7 +817,10 @@ export default function ProductDetailPurchasePage() {
           >
             <div className="flex items-center justify-between border-b border-slate-100 px-5 py-3.5 dark:border-white/[0.08]">
               <h3 className="text-[15px] font-bold text-emerald-600 dark:text-emerald-400">
-                Mua thành công #{purchaseResult.order_code}
+                {pick(
+                  `Purchase Successful #${purchaseResult.order_code}`,
+                  `Mua thành công #${purchaseResult.order_code}`
+                )}
               </h3>
               <button
                 type="button"

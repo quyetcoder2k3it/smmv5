@@ -27,6 +27,7 @@ import {
 import { AppLayout } from "@/components/dashboard/app-layout"
 import { useNotify } from "@/components/providers/antd-provider"
 import { useCurrency } from "@/components/providers/currency-provider"
+import { useI18n } from "@/components/providers/i18n-provider"
 import { laravelApiFetch } from "@/lib/api-client"
 import { getUploadThumbnailUrl } from "@/lib/image-optimization"
 import { cn } from "@/lib/utils"
@@ -109,6 +110,7 @@ export default function ProfilePage() {
   const messageApiRef = React.useRef(messageApi)
   messageApiRef.current = messageApi
   const { formatPrice } = useCurrency()
+  const { pick } = useI18n()
 
   const [loading, setLoading] = React.useState(true)
   const [activeTab, setActiveTab] = React.useState<ProfileTab>("account")
@@ -133,6 +135,8 @@ export default function ProfilePage() {
   // 2FA state
   const [selected2FaMethod, setSelected2FaMethod] = React.useState<"google" | "telegram">("google")
   const [telegramBotConfigured, setTelegramBotConfigured] = React.useState(true)
+  const [telegramBotUsername, setTelegramBotUsername] = React.useState<string | null>(null)
+  const [telegramBotUrl, setTelegramBotUrl] = React.useState<string | null>(null)
   const [telegramChatId, setTelegramChatId] = React.useState("")
   const [telegramOtpSent, setTelegramOtpSent] = React.useState(false)
   const [telegramOtpCode, setTelegramOtpCode] = React.useState("")
@@ -161,6 +165,8 @@ export default function ProfilePage() {
         user?: ProfileUser
         payment_pin_required?: boolean
         telegram_bot_configured?: boolean
+        telegram_bot_username?: string | null
+        telegram_bot_url?: string | null
         activities?: ActivityItem[]
         error?: string
       }
@@ -175,6 +181,8 @@ export default function ProfilePage() {
         setTelegramChatId(d.user.telegram_chat_id || "")
         setPaymentPinRequired(Boolean(d.payment_pin_required ?? true))
         setTelegramBotConfigured(Boolean(d.telegram_bot_configured ?? true))
+        setTelegramBotUsername(d.telegram_bot_username || null)
+        setTelegramBotUrl(d.telegram_bot_url || null)
         setActivities(d.activities || [])
       }
     } catch {
@@ -510,7 +518,7 @@ export default function ProfilePage() {
                   onClick={() => avatarInputRef.current?.click()}
                   style={{ width: 72, height: 72 }}
                   className="relative shrink-0 cursor-pointer"
-                  title="Đổi ảnh đại diện"
+                  title={pick("Change avatar", "Đổi ảnh đại diện")}
                 >
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
@@ -1001,17 +1009,64 @@ export default function ProfilePage() {
                                 </div>
                               )}
 
-                              <div className="rounded-xl border border-sky-500/25 bg-sky-500/[0.07] p-3 text-[12px] leading-relaxed text-slate-600 dark:text-slate-300">
+                              <div className="rounded-xl border border-sky-500/25 bg-sky-500/[0.07] p-3.5 text-[12px] leading-relaxed text-slate-600 dark:text-slate-300">
                                 <div>
-                                  1. Nhắn tin cho{" "}
-                                  <strong className="font-mono text-sky-600 dark:text-sky-400">
+                                  {pick("1. Message ", "1. Nhắn tin cho ")}
+                                  <a
+                                    href="https://t.me/userinfobot"
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="font-mono font-bold text-sky-600 underline-offset-2 hover:underline dark:text-sky-400"
+                                  >
                                     @userinfobot
-                                  </strong>{" "}
-                                  trên Telegram để lấy <strong>Chat ID</strong> của bạn.
+                                  </a>
+                                  {pick(" on Telegram to get your ", " trên Telegram để lấy ")}
+                                  <strong>Chat ID</strong>
+                                  {pick(".", " của bạn.")}
                                 </div>
                                 <div className="mt-1">
-                                  2. Bấm <strong>Start</strong> với Bot Telegram của hệ thống trước
-                                  khi bấm gửi mã OTP.
+                                  {pick("2. Click ", "2. Bấm ")}
+                                  <strong>Start</strong>
+                                  {pick(" with ", " với ")}
+                                  {telegramBotUrl && telegramBotUsername ? (
+                                    <a
+                                      href={telegramBotUrl}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      className="font-mono font-bold text-sky-600 underline-offset-2 hover:underline dark:text-sky-400"
+                                    >
+                                      @{telegramBotUsername}
+                                    </a>
+                                  ) : (
+                                    <span>{pick("the system Telegram Bot", "Bot Telegram của hệ thống")}</span>
+                                  )}
+                                  {pick(" before requesting the OTP code.", " trước khi bấm gửi mã OTP.")}
+                                </div>
+
+                                <div className="mt-2.5 flex flex-wrap gap-2">
+                                  <a
+                                    href="https://t.me/userinfobot"
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-sky-500/30 bg-white px-3 text-[12px] font-semibold text-sky-600 transition hover:bg-sky-50 dark:bg-white/[0.06] dark:text-sky-300 dark:hover:bg-white/10"
+                                  >
+                                    <Send className="size-3.5" />
+                                    {pick("Get Chat ID (@userinfobot)", "Lấy Chat ID (@userinfobot)")}
+                                  </a>
+                                  {telegramBotUrl && (
+                                    <a
+                                      href={telegramBotUrl}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-sky-500 px-3 text-[12px] font-semibold text-white transition hover:bg-sky-600"
+                                    >
+                                      <Send className="size-3.5" />
+                                      {pick(
+                                        `Open Linked Bot${telegramBotUsername ? ` (@${telegramBotUsername})` : ""}`,
+                                        `Mở Bot liên kết${telegramBotUsername ? ` (@${telegramBotUsername})` : ""}`
+                                      )}
+                                    </a>
+                                  )}
                                 </div>
                               </div>
 
@@ -1319,9 +1374,12 @@ export default function ProfilePage() {
           {user?.two_factor_method === "telegram" ? (
             <>
               <p>
-                Bấm nút bên dưới để nhận mã OTP xác nhận về Telegram (Chat ID:{" "}
-                <strong className="font-mono">{user.telegram_chat_id || "—"}</strong>), sau đó nhập
-                mã để tắt 2FA.
+                {pick(
+                  "Click the button below to receive a confirmation OTP on Telegram (Chat ID: ",
+                  "Bấm nút bên dưới để nhận mã OTP xác nhận về Telegram (Chat ID: "
+                )}
+                <strong className="font-mono">{user.telegram_chat_id || "—"}</strong>
+                {pick("), then enter the code to disable 2FA.", "), sau đó nhập mã để tắt 2FA.")}
               </p>
               <button
                 type="button"

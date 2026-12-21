@@ -15,6 +15,7 @@ import {
   Legend,
 } from "chart.js"
 import { useTheme } from "@/components/theme-provider"
+import { useI18n } from "@/components/providers/i18n-provider"
 import type { Chart6MonthPoint, RecentOrderStat } from "@/lib/dashboard-data"
 import { formatDateTime, formatVnd } from "@/lib/types"
 
@@ -60,6 +61,7 @@ export function StatisticsSection({
   const canvasRef = React.useRef<HTMLCanvasElement | null>(null)
   const chartInstanceRef = React.useRef<Chart | null>(null)
   const { resolvedTheme } = useTheme()
+  const { isVi, pick } = useI18n()
 
   const pointsData: Chart6MonthPoint[] = React.useMemo(() => {
     if (chart6Months && chart6Months.length > 0) return chart6Months
@@ -108,7 +110,7 @@ export function StatisticsSection({
         labels,
         datasets: [
           {
-            label: "Tiền nạp",
+            label: pick("Deposits", "Tiền nạp"),
             data: depositValues,
             yAxisID: "y",
             borderColor: "#22c55e",
@@ -123,7 +125,7 @@ export function StatisticsSection({
             pointBorderWidth: 2,
           },
           {
-            label: "Số đơn hàng",
+            label: pick("Orders", "Số đơn hàng"),
             data: orderValues,
             yAxisID: "y1",
             borderColor: "#f59e0b",
@@ -175,9 +177,9 @@ export function StatisticsSection({
               label: (item) => {
                 const raw = Number(item.raw || 0)
                 if (item.dataset.yAxisID === "y") {
-                  return ` Tiền nạp: ${formatVnd(raw)}`
+                  return ` ${pick("Deposits", "Tiền nạp")}: ${formatVnd(raw)}`
                 }
-                return ` Số đơn hàng: ${raw.toLocaleString("vi-VN")} đơn`
+                return ` ${pick("Orders", "Số đơn hàng")}: ${raw.toLocaleString(isVi ? "vi-VN" : "en-US")} ${pick("orders", "đơn")}`
               },
             },
           },
@@ -229,7 +231,7 @@ export function StatisticsSection({
               color: tickColor,
               font: { size: 11 },
               maxTicksLimit: 5,
-              callback: (v) => `${v} đơn`,
+              callback: (v) => `${v} ${pick("orders", "đơn")}`,
             },
           },
         },
@@ -242,18 +244,18 @@ export function StatisticsSection({
         chartInstanceRef.current = null
       }
     }
-  }, [pointsData, resolvedTheme])
+  }, [pointsData, resolvedTheme, isVi, pick])
 
   return (
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-      {/* LEFT (8 cols): Biểu đồ thống kê 6 tháng gần nhất (Chart.js full-width) */}
+      {/* LEFT (8 cols) */}
       <div className="flex flex-col overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-2xs dark:border-white/[0.08] dark:bg-[#15171c] lg:col-span-8">
         <div className="flex items-center justify-between border-b border-slate-100 px-5 py-3.5 dark:border-white/[0.07]">
           <h2 className="text-[14.5px] font-bold text-slate-900 dark:text-slate-100">
-            Biểu đồ thống kê
+            {pick("Statistics Chart", "Biểu đồ thống kê")}
           </h2>
           <span className="rounded-lg bg-blue-50 px-2.5 py-1 text-[11.5px] font-semibold text-blue-600 dark:bg-blue-500/15 dark:text-blue-400">
-            6 tháng gần nhất
+            {pick("Last 6 months", "6 tháng gần nhất")}
           </span>
         </div>
 
@@ -264,9 +266,9 @@ export function StatisticsSection({
         </div>
       </div>
 
-      {/* RIGHT (4 cols): Blue Service CTA Card + Đơn gần đây */}
+      {/* RIGHT (4 cols) */}
       <div className="flex flex-col gap-4 lg:col-span-4">
-        {/* Card 1: Blue Gradient CTA (DỊCH VỤ - Tạo đơn hàng ngay) */}
+        {/* Card 1: Blue Gradient CTA */}
         <div
           className="relative overflow-hidden rounded-2xl p-5 text-white shadow-sm"
           style={{
@@ -279,33 +281,38 @@ export function StatisticsSection({
           />
           <div className="relative z-10">
             <div className="text-[11px] font-bold tracking-wider text-white/80 uppercase">
-              DỊCH VỤ
+              {pick("SERVICES", "DỊCH VỤ")}
             </div>
-            <h3 className="mt-1 text-[17px] font-bold text-white">Tạo đơn hàng ngay</h3>
+            <h3 className="mt-1 text-[17px] font-bold text-white">
+              {pick("Place a new order", "Tạo đơn hàng ngay")}
+            </h3>
             <p className="mt-1.5 text-[13px] leading-relaxed text-white/85">
-              Chọn dịch vụ phù hợp và theo dõi tiến độ thực hiện ngay trên trang này.
+              {pick(
+                "Pick the right service and track live delivery progress right here.",
+                "Chọn dịch vụ phù hợp và theo dõi tiến độ thực hiện ngay trên trang này."
+              )}
             </p>
             <Link
               href="/new"
               className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-white px-4 py-2 text-[13px] font-bold text-blue-600 shadow-xs transition hover:bg-blue-50"
             >
-              Đặt dịch vụ
+              {pick("Order now", "Đặt dịch vụ")}
               <ArrowRight className="size-3.5" />
             </Link>
           </div>
         </div>
 
-        {/* Card 2: Đơn gần đây */}
+        {/* Card 2: Recent Orders */}
         <div className="flex flex-1 flex-col overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-2xs dark:border-white/[0.08] dark:bg-[#15171c]">
           <div className="flex items-center justify-between border-b border-slate-100 px-5 py-3.5 dark:border-white/[0.07]">
             <h3 className="text-[14.5px] font-bold text-slate-900 dark:text-slate-100">
-              Đơn gần đây
+              {pick("Recent Orders", "Đơn gần đây")}
             </h3>
             <Link
               href="/orders"
               className="inline-flex items-center gap-1 text-[12.5px] font-semibold text-blue-600 hover:underline dark:text-blue-400"
             >
-              Xem tất cả
+              {pick("View all", "Xem tất cả")}
               <ArrowRight className="size-3.5" />
             </Link>
           </div>
@@ -348,7 +355,7 @@ export function StatisticsSection({
                   <Inbox className="size-5" />
                 </div>
                 <p className="text-[13px] text-slate-500 dark:text-slate-400">
-                  Chưa có đơn hàng nào
+                  {pick("No orders yet", "Chưa có đơn hàng nào")}
                 </p>
               </div>
             )}

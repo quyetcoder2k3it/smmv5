@@ -11,6 +11,7 @@ import {
 } from "lucide-react"
 import { AppLayout } from "./app-layout"
 import { StatisticsSection } from "./statistics-section"
+import { useI18n } from "@/components/providers/i18n-provider"
 import type { Chart6MonthPoint, RecentOrderStat } from "@/lib/dashboard-data"
 import {
   formatVnd,
@@ -86,14 +87,20 @@ export function DashboardShell({
   initialUser: SessionUserSummary | null
   initialData: DashboardPayload
 }) {
+  const { isVi, t, pick } = useI18n()
   const data = initialData
   const user = data?.user ?? initialUser
   const stats = data.stats
-  const levelLabel =
-    user?.level_display_name ||
-    LEVEL_LABELS[(user?.level || "member").toLowerCase()] ||
-    user?.level ||
-    "Thành viên"
+  const rawLevel = (user?.level || "member").toLowerCase()
+  const levelLabel = isVi
+    ? user?.level_display_name || LEVEL_LABELS[rawLevel] || user?.level || t("common.member")
+    : rawLevel === "ctv" || rawLevel === "collaborator"
+      ? t("common.collaborator")
+      : rawLevel === "agency" || rawLevel === "dai_ly"
+        ? t("common.agency")
+        : rawLevel === "distributor" || rawLevel === "nha_phan_phoi"
+          ? t("common.distributor")
+          : t("common.member")
 
   return (
     <AppLayout initialUser={initialUser}>
@@ -105,19 +112,15 @@ export function DashboardShell({
             <div className="flex min-w-0 items-center gap-2">
               <AlertTriangle className="h-4 w-4 shrink-0 text-amber-500" />
               <span className="truncate">
-               
-                  <>
-                    Hệ thống nạp tiền tự động 24/7 qua{" "}
-                    <strong>Ngân hàng &amp; Usdt</strong>.
-                  </>
-                
+                {pick("Automated 24/7 deposits via ", "Hệ thống nạp tiền tự động 24/7 qua ")}
+                <strong>{pick("Bank Transfer & USDT", "Ngân hàng & USDT")}</strong>.
               </span>
             </div>
             <Link
               href="/recharge"
               className="shrink-0 text-[12.5px] font-bold text-amber-800 underline underline-offset-2 hover:text-amber-950 dark:text-amber-300 dark:hover:text-amber-100"
             >
-              Nạp ngay →
+              {pick("Deposit now →", "Nạp ngay →")}
             </Link>
           </div>
 
@@ -125,32 +128,32 @@ export function DashboardShell({
           <div className="grid grid-cols-1 items-center gap-4 p-5 sm:grid-cols-12 md:p-6">
             <div className="sm:col-span-8">
               <h1 className="text-[20px] font-bold text-slate-900 dark:text-slate-100">
-                Xin chào,{" "}
+                {pick("Hello,", "Xin chào,")}{" "}
                 <span className="text-blue-600 dark:text-blue-400">
-                  {user?.name || user?.username || "Khách"}
+                  {user?.name || user?.username || t("common.guest")}
                 </span>
                 ! 👋
               </h1>
               <p className="mt-1.5 text-[13.5px] leading-relaxed text-slate-500 dark:text-slate-400">
-                Nâng cấp tài khoản của bạn lên{" "}
+                {pick("Upgrade your account to ", "Nâng cấp tài khoản của bạn lên ")}
                 <strong className="font-semibold text-slate-800 dark:text-slate-200">
-                  Đại Lý VIP
-                </strong>{" "}
-                để nhận giá chiết khấu ưu đãi nhất!
+                  {pick("VIP Reseller", "Đại Lý VIP")}
+                </strong>
+                {pick(" to unlock the best wholesale discounts!", " để nhận giá chiết khấu ưu đãi nhất!")}
               </p>
               <div className="mt-4 flex flex-wrap items-center gap-2.5">
                 <Link
                   href="/upgrade"
                   className="inline-flex items-center rounded-xl bg-emerald-700 px-4 py-2 text-[13px] font-semibold text-white shadow-xs transition-colors hover:bg-emerald-800"
                 >
-                  Nâng cấp tài khoản!
+                  {pick("Upgrade account!", "Nâng cấp tài khoản!")}
                 </Link>
                 {!user && (
                   <Link
                     href="/login"
                     className="inline-flex items-center rounded-xl border border-slate-200 bg-white px-4 py-2 text-[13px] font-semibold text-slate-700 transition-colors hover:bg-slate-50 dark:border-white/10 dark:bg-[#1b1c22] dark:text-slate-200"
                   >
-                    Đăng nhập ngay
+                    {pick("Sign in now", "Đăng nhập ngay")}
                   </Link>
                 )}
               </div>
@@ -170,12 +173,12 @@ export function DashboardShell({
 
         {/* 2. Row of 4 Stat Cards */}
         <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-          {/* Card 1: Số dư khả dụng */}
+          {/* Card 1 */}
           <div className="rounded-xl border border-slate-200/80 bg-white px-4 py-3.5 shadow-2xs transition-transform duration-150 hover:-translate-y-0.5 dark:border-white/[0.08] dark:bg-[#15171c]">
             <div className="flex items-center justify-between gap-2.5">
               <div className="min-w-0">
                 <div className="text-[12px] font-medium text-slate-500 dark:text-slate-400">
-                  Số dư khả dụng
+                  {t("home.available_balance")}
                 </div>
                 <div className="mt-1 text-[18px] font-bold text-slate-900 dark:text-slate-100">
                   {formatVnd(data.statistics?.availableBalance ?? user?.balance ?? 0)}
@@ -187,12 +190,12 @@ export function DashboardShell({
             </div>
           </div>
 
-          {/* Card 2: Tổng nạp tháng này */}
+          {/* Card 2 */}
           <div className="rounded-xl border border-slate-200/80 bg-white px-4 py-3.5 shadow-2xs transition-transform duration-150 hover:-translate-y-0.5 dark:border-white/[0.08] dark:bg-[#15171c]">
             <div className="flex items-center justify-between gap-2.5">
               <div className="min-w-0">
                 <div className="text-[12px] font-medium text-slate-500 dark:text-slate-400">
-                  Tổng nạp tháng này
+                  {t("home.monthly_deposit")}
                 </div>
                 <div className="mt-1 text-[18px] font-bold text-slate-900 dark:text-slate-100">
                   {formatVnd(
@@ -206,18 +209,20 @@ export function DashboardShell({
             </div>
           </div>
 
-          {/* Card 3: Tổng đơn hàng */}
+          {/* Card 3 */}
           <div className="rounded-xl border border-slate-200/80 bg-white px-4 py-3.5 shadow-2xs transition-transform duration-150 hover:-translate-y-0.5 dark:border-white/[0.08] dark:bg-[#15171c]">
             <div className="flex items-center justify-between gap-2.5">
               <div className="min-w-0">
                 <div className="text-[12px] font-medium text-slate-500 dark:text-slate-400">
-                  Đơn hàng đã đặt
+                  {t("home.total_orders")}
                 </div>
                 <div className="mt-1 text-[18px] font-bold text-slate-900 dark:text-slate-100">
                   {(data.statistics?.totalOrders ?? stats.totalOrders).toLocaleString(
-                    "vi-VN"
+                    isVi ? "vi-VN" : "en-US"
                   )}{" "}
-                  <span className="text-[12px] font-normal text-slate-400">đơn</span>
+                  <span className="text-[12px] font-normal text-slate-400">
+                    {pick("orders", "đơn")}
+                  </span>
                 </div>
               </div>
               <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-amber-500 text-white shadow-xs">
@@ -226,12 +231,12 @@ export function DashboardShell({
             </div>
           </div>
 
-          {/* Card 4: Cấp bậc tài khoản */}
+          {/* Card 4 */}
           <div className="rounded-xl border border-slate-200/80 bg-white px-4 py-3.5 shadow-2xs transition-transform duration-150 hover:-translate-y-0.5 dark:border-white/[0.08] dark:bg-[#15171c]">
             <div className="flex items-center justify-between gap-2.5">
               <div className="min-w-0">
                 <div className="text-[12px] font-medium text-slate-500 dark:text-slate-400">
-                  Cấp bậc tài khoản
+                  {t("home.account_tier")}
                 </div>
                 <div className="mt-1 truncate text-[17px] font-bold text-amber-500 dark:text-amber-400">
                   {levelLabel}

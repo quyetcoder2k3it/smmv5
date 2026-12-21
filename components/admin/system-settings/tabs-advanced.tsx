@@ -510,6 +510,10 @@ export function AdvancedSettingsTabs({
       { id: "landing2", name: "Thiết kế Modern", desc: "Giao diện Landing Page 2 - Tinh gọn & Trực quan", accent: "#2CA87F" },
       { id: "landing3", name: "Thiết kế Landing 3", desc: "Giao diện Landing Page 3 - Nội dung dài & Nhiều section", accent: "#F59E0B" },
       { id: "landing4", name: "Thiết kế Luxury", desc: "Giao diện Landing Page 4 - Cao cấp & Hiệu ứng đỉnh cao", accent: "#9333EA" },
+      { id: "landing5", name: "Thiết kế Emerald", desc: "Giao diện Landing Page 5 - Fintech hiện đại & Tính giá trực tiếp", accent: "#10B981" },
+      { id: "landing6", name: "Thiết kế Cyber Neon", desc: "Giao diện Landing Page 6 - Công nghệ tối màu & Live Stream đơn", accent: "#06B6D4" },
+      { id: "landing7", name: "Thiết kế Creator Sunset", desc: "Giao diện Landing Page 7 - Rực rỡ, trẻ trung dành cho Creator", accent: "#EC4899" },
+      { id: "landing8", name: "Thiết kế Carbon Gold", desc: "Giao diện Landing Page 8 - Đẳng cấp VIP cho Đại lý & Reseller", accent: "#D97706" },
     ]
     return (
       <section className={CARD_CLASS}>
@@ -575,6 +579,150 @@ export function AdvancedSettingsTabs({
             >
               <ExternalLink className="size-3.5" /> Mở trang chủ
             </a>
+          </div>
+
+          <hr className="border-[#DBE0E5]/70 dark:border-[#3E4853]" />
+
+          {/* Chọn mẫu giao diện Đăng nhập / Đăng ký */}
+          <div>
+            <h3 className="mb-1 text-[13.5px] font-bold text-[#1D2630] dark:text-white">
+              Chọn mẫu giao diện Đăng nhập &amp; Đăng ký
+            </h3>
+            <p className="mb-3 text-[12px] text-[#5B6B79] dark:text-[#8996A4]">
+              Tùy chọn giao diện hiển thị cho trang <code className="font-mono">/login</code> và{" "}
+              <code className="font-mono">/register</code>.
+            </p>
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              {[
+                {
+                  id: "default",
+                  name: "Split Modern",
+                  desc: "Mẫu mặc định — Chia đôi màn hình xanh dương hiện đại + ảnh minh họa",
+                  accent: "#0F76F9",
+                  preview: "linear-gradient(135deg, #0F76F9 0%, #0758CC 55%, #ffffff 55%, #ffffff 100%)",
+                },
+                {
+                  id: "glass",
+                  name: "Dark Aurora Glass",
+                  desc: "Nền tối cực quang + thẻ kính mờ sang trọng ở giữa màn hình",
+                  accent: "#8B5CF6",
+                  preview: "radial-gradient(circle at 30% 20%, #7C3AED 0%, #07080F 75%)",
+                },
+                {
+                  id: "minimal",
+                  name: "Minimal Clean SaaS",
+                  desc: "Tối giản, tinh gọn, chuyển tab nhanh, tập trung vào form",
+                  accent: "#10B981",
+                  preview: "linear-gradient(135deg, #F8FAFC 0%, #E2E8F0 65%, #10B981 100%)",
+                },
+                {
+                  id: "cyber",
+                  name: "Cyber Neon Split",
+                  desc: "Công nghệ tối màu, viền phát sáng Cyan & trạng thái live",
+                  accent: "#06B6D4",
+                  preview: "linear-gradient(135deg, #060913 0%, #0E7490 65%, #06B6D4 100%)",
+                },
+                {
+                  id: "aurora",
+                  name: "Soft Pastel Mesh",
+                  desc: "Nền lưới pastel nhẹ nhàng tím-hồng-xanh + thẻ kính nổi bật",
+                  accent: "#A855F7",
+                  preview: "linear-gradient(135deg, #E0E7FF 0%, #FCE7F3 50%, #CFFAFE 100%)",
+                },
+                {
+                  id: "executive",
+                  name: "Executive Bento",
+                  desc: "Doanh nghiệp chuyên nghiệp — Bento thống kê tối + form sáng",
+                  accent: "#059669",
+                  preview: "linear-gradient(135deg, #0B1120 0%, #065F46 55%, #F1F5F9 55%, #FFFFFF 100%)",
+                },
+                {
+                  id: "sunset",
+                  name: "Sunset Warm",
+                  desc: "Năng động rực rỡ cam-hồng san hô + bố cục thẻ nổi bo tròn",
+                  accent: "#F43F5E",
+                  preview: "linear-gradient(135deg, #F97316 0%, #F43F5E 55%, #FFF7ED 55%, #FFFFFF 100%)",
+                },
+                {
+                  id: "obsidian",
+                  name: "Obsidian Gold",
+                  desc: "Sang trọng đen nhám kết hợp viền và nút bấm ánh vàng VIP",
+                  accent: "#D97706",
+                  preview: "radial-gradient(circle at 50% 15%, #F59E0B 0%, #09090B 70%)",
+                },
+              ].map((tpl) => {
+                const currentAuth = site.custom_auth_template || "default"
+                const active =
+                  currentAuth === tpl.id ||
+                  (tpl.id === "default" && currentAuth === "custom1")
+                return (
+                  <button
+                    key={tpl.id}
+                    type="button"
+                    onClick={() => setField("custom_auth_template", tpl.id)}
+                    className={`group flex flex-col items-center overflow-hidden rounded-2xl border-2 p-4 text-center transition ${
+                      active
+                        ? "border-[#4680FF] bg-[#4680FF]/5 shadow-sm"
+                        : "border-[#DBE0E5] hover:border-[#4680FF]/50 dark:border-[#3E4853]"
+                    }`}
+                  >
+                    <div
+                      className="mb-3 flex h-16 w-full items-center justify-center rounded-xl ring-1 ring-black/10 transition group-hover:scale-[1.02]"
+                      style={{ background: tpl.preview }}
+                    >
+                      <div
+                        className="flex size-9 items-center justify-center rounded-lg text-white shadow-md"
+                        style={{ backgroundColor: tpl.accent }}
+                      >
+                        <KeyRound className="size-4.5" />
+                      </div>
+                    </div>
+                    <div className="text-[13.5px] font-bold text-[#1D2630] dark:text-white">
+                      {tpl.name}
+                    </div>
+                    <p className="mt-1 mb-4 flex-1 text-[12px] text-[#5B6B79] dark:text-[#8996A4]">
+                      {tpl.desc}
+                    </p>
+                    {active ? (
+                      <span
+                        className="inline-flex items-center gap-1 rounded-full px-4 py-1.5 text-[11.5px] font-semibold text-white"
+                        style={{ backgroundColor: tpl.accent }}
+                      >
+                        <Check className="size-3.5" /> Đang sử dụng
+                      </span>
+                    ) : (
+                      <span className="rounded-full bg-[#F1F3F5] px-4 py-1.5 text-[11.5px] font-semibold text-[#5B6B79] dark:bg-[#131920] dark:text-[#8996A4]">
+                        Nhấn để chọn
+                      </span>
+                    )}
+                  </button>
+                )
+              })}
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-[#F8FAFC] p-3.5 dark:bg-[#131920]">
+            <span className="text-[12.5px] font-medium text-[#5B6B79] dark:text-[#8996A4]">
+              Mở trang đăng nhập hoặc đăng ký để xem trước giao diện đã chọn (nhớ bấm Lưu cấu hình trước).
+            </span>
+            <div className="flex flex-wrap gap-2">
+              <a
+                href="/login"
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-[#4680FF] px-3 py-1.5 text-[12px] font-semibold text-[#4680FF] hover:bg-[#4680FF]/10"
+              >
+                <ExternalLink className="size-3.5" /> Mở Đăng nhập
+              </a>
+              <a
+                href="/register"
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-[#10B981] px-3 py-1.5 text-[12px] font-semibold text-[#10B981] hover:bg-[#10B981]/10"
+              >
+                <ExternalLink className="size-3.5" /> Mở Đăng ký
+              </a>
+            </div>
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#DBE0E5] p-4 dark:border-[#3E4853]">

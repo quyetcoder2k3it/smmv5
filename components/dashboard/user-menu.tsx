@@ -24,10 +24,12 @@ import {
   type SessionUserSummary,
 } from "@/lib/types"
 import { useCurrency } from "@/components/providers/currency-provider"
+import { useI18n } from "@/components/providers/i18n-provider"
+import type { AppLocale } from "@/lib/i18n/dictionaries"
 import { laravelApiFetch, setClientToken } from "@/lib/api-client"
 
 interface LanguageOption {
-  code: string
+  code: AppLocale
   label: string
   flag: React.ReactNode
 }
@@ -63,17 +65,32 @@ function VnFlagIcon() {
   )
 }
 
+function CountryFlagImg({ code, alt }: { code: string; alt: string }) {
+  return (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      src={`https://flagcdn.com/w40/${code}.png`}
+      alt={alt}
+      className="size-4 shrink-0 rounded-full object-cover ring-1 ring-black/10"
+    />
+  )
+}
+
 const languages: LanguageOption[] = [
-  { code: "vi", label: "Tiếng Việt", flag: <VnFlagIcon /> },
   { code: "en", label: "English", flag: <UsFlagIcon /> },
+  { code: "vi", label: "Tiếng Việt", flag: <VnFlagIcon /> },
+  { code: "zh", label: "中文 (简体)", flag: <CountryFlagImg code="cn" alt="Chinese" /> },
+  { code: "th", label: "ภาษาไทย", flag: <CountryFlagImg code="th" alt="Thai" /> },
+  { code: "hi", label: "हिन्दी", flag: <CountryFlagImg code="in" alt="Hindi" /> },
+  { code: "ar", label: "العربية", flag: <CountryFlagImg code="sa" alt="Arabic" /> },
 ]
 
 const accountSubItems = [
-  { label: "Hồ sơ & Bảo mật", href: "/profile" },
-  { label: "Nạp tiền", href: "/recharge" },
-  { label: "Biến động số dư", href: "/transactions" },
-  { label: "Tiếp thị liên kết", href: "/affiliate" },
-  { label: "Tạo site con", href: "/child-sites" },
+  { key: "user.profile_security" as const, href: "/profile" },
+  { key: "user.add_funds" as const, href: "/recharge" },
+  { key: "user.transactions" as const, href: "/transactions" },
+  { key: "user.affiliate" as const, href: "/affiliate" },
+  { key: "user.child_panel" as const, href: "/child-sites" },
 ]
 
 function UserAvatar({
@@ -116,11 +133,13 @@ export function UserMenu({
 }) {
   const router = useRouter()
   useCurrency()
+  const { locale, setLocale, t } = useI18n()
   const [open, setOpen] = React.useState(false)
   const [accountOpen, setAccountOpen] = React.useState(false)
   const [langOpen, setLangOpen] = React.useState(false)
-  const [selectedLang, setSelectedLang] = React.useState<LanguageOption>(
-    languages[0]
+  const selectedLang = React.useMemo(
+    () => languages.find((l) => l.code === locale) || languages[0],
+    [locale]
   )
   const [user, setUser] = React.useState<SessionUserSummary | null>(
     initialUser ?? null
@@ -215,17 +234,17 @@ export function UserMenu({
   const isDark = mounted && resolvedTheme === "dark"
   const displayName =
     user?.name ||
-    (userResolved ? "Khách (Chưa đăng nhập)" : "Đang tải tài khoản...")
-  const displayEmail = user?.email || (userResolved ? "Đăng nhập để đặt đơn" : " ")
+    (userResolved ? t("user.guest_name") : t("user.loading_account"))
+  const displayEmail = user?.email || (userResolved ? t("user.sign_in_prompt") : " ")
   const roleLabel =
     user?.role === "admin"
-      ? "Admin"
+      ? t("common.admin")
       : user?.role === "agency"
-        ? "Đại lý"
+        ? t("common.agency")
         : user
           ? "Pro"
           : userResolved
-            ? "Guest"
+            ? t("common.guest")
             : "..."
   const avatarName = user?.name || (userResolved ? "Guest" : "Loading")
 
@@ -294,7 +313,7 @@ export function UserMenu({
               className="flex w-full items-center gap-3 rounded-lg px-2.5 py-2 transition-colors hover:bg-slate-100/80 hover:text-slate-900 dark:hover:bg-white/[0.06] dark:hover:text-white"
             >
               <IdCard className="size-4 text-slate-400" />
-              <span>Hồ sơ cá nhân</span>
+              <span>{t("user.my_profile")}</span>
             </Link>
 
             <Link
@@ -303,7 +322,7 @@ export function UserMenu({
               className="flex w-full items-center gap-3 rounded-lg px-2.5 py-2 transition-colors hover:bg-slate-100/80 hover:text-slate-900 dark:hover:bg-white/[0.06] dark:hover:text-white"
             >
               <CircleUser className="size-4 text-slate-400" />
-              <span>Đơn hàng của tôi</span>
+              <span>{t("user.my_orders")}</span>
             </Link>
 
             {/* My Account with nested submenu */}
@@ -323,7 +342,7 @@ export function UserMenu({
               >
                 <span className="flex items-center gap-3">
                   <Settings className="size-4 text-slate-400" />
-                  <span>Tài khoản</span>
+                  <span>{t("user.account")}</span>
                 </span>
                 <ChevronRight
                   className={cn(
@@ -342,7 +361,7 @@ export function UserMenu({
                       onClick={() => setOpen(false)}
                       className="block w-full rounded-md px-2 py-1.5 text-left transition-colors hover:bg-slate-100 hover:text-slate-900 dark:hover:bg-white/[0.06] dark:hover:text-white"
                     >
-                      {item.label}
+                      {t(item.key)}
                     </Link>
                   ))}
                 </div>
@@ -355,7 +374,7 @@ export function UserMenu({
               className="flex w-full items-center gap-3 rounded-lg px-2.5 py-2 transition-colors hover:bg-slate-100/80 hover:text-slate-900 dark:hover:bg-white/[0.06] dark:hover:text-white"
             >
               <MessageSquareCode className="size-4 text-slate-400" />
-              <span>Hỗ trợ Ticket</span>
+              <span>{t("user.support_tickets")}</span>
             </Link>
 
             {/* Language Selector */}
@@ -371,7 +390,7 @@ export function UserMenu({
               >
                 <span className="flex items-center gap-3">
                   <Globe className="size-4 text-slate-400" />
-                  <span>Language</span>
+                  <span>{t("user.language")}</span>
                 </span>
 
                 <span className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-white px-2 py-0.5 text-[12px] font-medium text-slate-700 shadow-2xs dark:border-white/10 dark:bg-white/[0.06] dark:text-slate-200">
@@ -387,7 +406,7 @@ export function UserMenu({
                       key={lang.code}
                       type="button"
                       onClick={() => {
-                        setSelectedLang(lang)
+                        setLocale(lang.code)
                         setLangOpen(false)
                       }}
                       className="flex w-full items-center justify-between rounded-md px-2.5 py-1.5 text-[12.5px] text-slate-700 transition-colors hover:bg-white hover:text-slate-900 dark:text-slate-300 dark:hover:bg-white/[0.08] dark:hover:text-white"
@@ -411,7 +430,7 @@ export function UserMenu({
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-3 text-[13px] font-medium text-slate-700 dark:text-slate-200">
                 <Moon className="size-4 text-slate-400" />
-                <span>Dark Mode</span>
+                <span>{t("user.dark_mode")}</span>
               </div>
 
               <button
@@ -440,7 +459,7 @@ export function UserMenu({
                 onClick={handleLogout}
                 className="w-full rounded-lg border border-slate-200 bg-white py-2 text-center text-[13px] font-medium text-slate-700 shadow-2xs transition-colors hover:bg-slate-50 hover:text-slate-900 dark:border-white/10 dark:bg-white/[0.04] dark:text-slate-200 dark:hover:bg-white/[0.08] dark:hover:text-white"
               >
-                Đăng xuất
+                {t("user.sign_out")}
               </button>
             ) : (
               <Link
@@ -449,7 +468,7 @@ export function UserMenu({
                 className="flex w-full items-center justify-center gap-2 rounded-lg bg-blue-600 py-2 text-[13px] font-semibold text-white transition-colors hover:bg-blue-700"
               >
                 <LogIn className="size-4" />
-                <span>Đăng nhập</span>
+                <span>{t("user.sign_in")}</span>
               </Link>
             )}
           </div>

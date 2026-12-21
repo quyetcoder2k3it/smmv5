@@ -4,7 +4,7 @@ import * as React from "react"
 import { Spin } from "antd"
 import { ArrowDown, ArrowUp, ArrowRight, Plus, RefreshCw, Trash2 } from "lucide-react"
 import { AdminLayout } from "@/components/admin/admin-layout"
-import { useNotify } from "@/components/providers/antd-provider"
+import { useConfirmModal, useNotify } from "@/components/providers/antd-provider"
 import { laravelApiFetch } from "@/lib/api-client"
 
 type Data = Record<string, unknown>
@@ -188,7 +188,9 @@ function Details({ log }: { log: LogRow }) {
 
 export default function AdminServiceUpdatePage() {
   const messageApi = useNotify()
+  const confirmModal = useConfirmModal()
   const [logs, setLogs] = React.useState<LogRow[]>([])
+  const [deletingAll, setDeletingAll] = React.useState(false)
   const [providers, setProviders] = React.useState<Option[]>([])
   const [platforms, setPlatforms] = React.useState<Option[]>([])
   const [categories, setCategories] = React.useState<CategoryOption[]>([])
@@ -248,22 +250,89 @@ export default function AdminServiceUpdatePage() {
   const showServiceFilters = filters.log_type === "" || filters.log_type === "service"
   const showProductFilters = filters.log_type === "product" || filters.log_type === "product_category"
 
+  function confirmDeleteAll() {
+    const hasFilter = Boolean(
+      filters.log_type ||
+        filters.provider_id ||
+        filters.platform_id ||
+        filters.category_id ||
+        filters.product_category_id ||
+        filters.action
+    )
+    const msg = hasFilter
+      ? "Bạn có chắc chắn muốn xóa toàn bộ lịch sử cập nhật theo bộ lọc đang chọn? Hành động này không thể hoàn tác."
+      : "Bạn có chắc chắn muốn xóa TẤT CẢ lịch sử cập nhật dịch vụ? Hành động này không thể hoàn tác."
+
+    const runDelete = async () => {
+      setDeletingAll(true)
+      try {
+        const res = await laravelApiFetch("/admin/service-update/delete-all", {
+          method: "POST",
+          body: JSON.stringify({
+            log_type: filters.log_type || undefined,
+            provider_id: filters.provider_id || undefined,
+            platform_id: filters.platform_id || undefined,
+            category_id: filters.category_id || undefined,
+            product_category_id: filters.product_category_id || undefined,
+            action: filters.action || undefined,
+          }),
+        })
+        const data = (await res.json()) as { message?: string; error?: string }
+        if (!res.ok) throw new Error(data.error || data.message || "Không thể xóa lịch sử cập nhật.")
+        messageApi.success(data.message || "Đã xóa tất cả lịch sử cập nhật!")
+        setPage(1)
+        setRefreshVersion((v) => v + 1)
+      } catch (e) {
+        messageApi.error(e instanceof Error ? e.message : "Không thể xóa lịch sử cập nhật.")
+      } finally {
+        setDeletingAll(false)
+      }
+    }
+
+    if (!confirmModal) {
+      if (window.confirm(msg)) void runDelete()
+      return
+    }
+    confirmModal.confirm({
+      title: "Xác nhận xóa tất cả lịch sử",
+      content: msg,
+      okText: "Xóa tất cả",
+      cancelText: "Hủy",
+      okButtonProps: { danger: true },
+      onOk: runDelete,
+    })
+  }
+
   return (
     <AdminLayout>
-      <div className="mb-5 flex items-center justify-between gap-3">
+      <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-xl font-bold text-[#1D2630] dark:text-white">Lịch sử cập nhật dịch vụ</h1>
           <p className="mt-1 text-[13px] text-[#5B6B79] dark:text-[#8996A4]">
             Theo dõi thay đổi giá, số lượng và trạng thái dịch vụ / sản phẩm
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => setRefreshVersion((v) => v + 1)}
-          className="inline-flex h-9.5 items-center rounded-xl border border-[#DBE0E5] px-3 dark:border-[#3E4853] dark:text-white"
-        >
-          <RefreshCw className="size-4" />
-        </button>
+        <div className="flex items-center gap-2">
+          {(pagination?.total ?? logs.length) > 0 && (
+            <button
+              type="button"
+              disabled={deletingAll}
+              onClick={confirmDeleteAll}
+              className="inline-flex h-9.5 items-center gap-1.5 rounded-xl bg-[#EF4444] px-3.5 text-[12.5px] font-semibold text-white hover:bg-[#DC2626] disabled:opacity-60"
+            >
+              <Trash2 className="size-4" />
+              {deletingAll ? "Đang xóa..." : "Xóa tất cả"}
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => setRefreshVersion((v) => v + 1)}
+            className="inline-flex h-9.5 items-center rounded-xl border border-[#DBE0E5] px-3 dark:border-[#3E4853] dark:text-white"
+            title="Làm mới"
+          >
+            <RefreshCw className="size-4" />
+          </button>
+        </div>
       </div>
 
       <section className="overflow-hidden rounded-2xl border border-[#DBE0E5] bg-white dark:border-[#3E4853] dark:bg-[#1D2630]">

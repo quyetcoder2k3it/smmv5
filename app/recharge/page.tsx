@@ -20,6 +20,7 @@ import { AppLayout } from "@/components/dashboard/app-layout"
 import { AppTable } from "@/components/ui/app-table"
 import { useNotify } from "@/components/providers/antd-provider"
 import { useCurrency } from "@/components/providers/currency-provider"
+import { useI18n } from "@/components/providers/i18n-provider"
 import { laravelApiFetch } from "@/lib/api-client"
 import { getUploadThumbnailUrl } from "@/lib/image-optimization"
 import { formatDateTime, formatVnd, type SessionUser } from "@/lib/types"
@@ -54,7 +55,7 @@ interface BinanceSourceItem {
 
 interface RechargeRow {
   id: number
-  method?: "bank" | "binance"
+  method?: "bank" | "binance" | "fpayaz"
   trans_code: string
   invoice_code?: string
   invoice_content?: string
@@ -101,6 +102,7 @@ export default function RechargePage() {
   const router = useRouter()
   const messageApi = useNotify()
   const { formatPrice } = useCurrency()
+  const { pick } = useI18n()
 
   const [loading, setLoading] = React.useState(true)
   const [submitting, setSubmitting] = React.useState(false)
@@ -110,17 +112,21 @@ export default function RechargePage() {
   const [maxRecharge, setMaxRecharge] = React.useState(50000000)
   const [banks, setBanks] = React.useState<BankItem[]>([])
   const [binanceSources, setBinanceSources] = React.useState<BinanceSourceItem[]>([])
+  const [fpayazEnabled, setFpayazEnabled] = React.useState(false)
   const [usdExchangeRate, setUsdExchangeRate] = React.useState(25000)
   const [promotions, setPromotions] = React.useState<PromotionItem[]>([])
   const [recharges, setRecharges] = React.useState<RechargeRow[]>([])
 
-  const [activeTab, setActiveTab] = React.useState<"bank" | "binance">("bank")
+  const [activeTab, setActiveTab] = React.useState<"bank" | "binance" | "fpayaz">("bank")
   const [selectedBankId, setSelectedBankId] = React.useState<number | null>(null)
   const [amount, setAmount] = React.useState<string>("")
 
   // Binance Pay form
   const [selectedBinanceId, setSelectedBinanceId] = React.useState<number | null>(null)
   const [binanceAmount, setBinanceAmount] = React.useState<string>("")
+
+  // FPAYAZ USDT Auto form
+  const [fpayazAmount, setFpayazAmount] = React.useState<string>("")
 
   const loadData = React.useCallback(async () => {
     setLoading(true)
@@ -132,6 +138,7 @@ export default function RechargePage() {
         maxRecharge?: number
         banks?: BankItem[]
         binanceSources?: BinanceSourceItem[]
+        fpayazEnabled?: boolean
         usdExchangeRate?: number
         promotions?: PromotionItem[]
         recharges?: RechargeRow[]
@@ -140,6 +147,7 @@ export default function RechargePage() {
       if (data.minRecharge) setMinRecharge(data.minRecharge)
       if (data.maxRecharge) setMaxRecharge(data.maxRecharge)
       if (data.usdExchangeRate) setUsdExchangeRate(data.usdExchangeRate)
+      setFpayazEnabled(Boolean(data.fpayazEnabled))
       const bList = data.banks || []
       const binanceList = data.binanceSources || []
       setBanks(bList)
@@ -260,12 +268,94 @@ export default function RechargePage() {
     }
   }
 
+  function submitFpayazCheckoutForm(checkout: {
+    action: string
+    fields: Record<string, string>
+  }) {
+    const form = document.createElement("form")
+    form.method = "POST"
+    form.action = checkout.action || "https://fpayaz.com/checkout"
+    form.style.display = "none"
+
+    for (const [name, value] of Object.entries(checkout.fields)) {
+      const input = document.createElement("input")
+      input.type = "hidden"
+      input.name = name
+      input.value = String(value ?? "")
+      form.appendChild(input)
+    }
+
+    const submitInput = document.createElement("input")
+    submitInput.type = "hidden"
+    submitInput.name = "PAYMENT_METHOD"
+    submitInput.value = "Pay Now"
+    form.appendChild(submitInput)
+
+    document.body.appendChild(form)
+    form.submit()
+  }
+
+  async function handleCreateFpayazInvoice(e: React.FormEvent) {
+    e.preventDefault()
+    if (!fpayazEnabled) {
+      messageApi.warning("Cổng thanh toán Auto USDT chưa được cấu hình trong Admin.")
+      return
+    }
+    const numUsd = Number(fpayazAmount || 0)
+    if (numUsd < 0.01) {
+      messageApi.warning("Số tiền tối thiểu là 0.01 USDT.")
+      return
+    }
+    const vndEstimated = Math.round(numUsd * usdExchangeRate)
+    if (vndEstimated < minRecharge || vndEstimated > maxRecharge) {
+      messageApi.warning(
+        `Số tiền quy đổi phải từ ${formatVnd(minRecharge)} đến ${formatVnd(maxRecharge)}.`
+      )
+      return
+    }
+
+    setSubmitting(true)
+    try {
+      const res = await laravelApiFetch("/recharge", {
+        method: "POST",
+        body: JSON.stringify({
+          method: "fpayaz",
+          usdAmount: numUsd,
+          redirectUrl: `${window.location.origin}/recharge`,
+        }),
+      })
+      const data = (await res.json()) as {
+        ok?: boolean
+        message?: string
+        error?: string
+        fpayaz_checkout?: {
+          action: string
+          fields: Record<string, string>
+        }
+      }
+      if (!res.ok || !data.fpayaz_checkout) {
+        messageApi.error(data.error || "Khởi tạo thanh toán Auto USDT thất bại.")
+        setSubmitting(false)
+        return
+      }
+      messageApi.success(data.message || "Đang chuyển hướng sang cổng thanh toán Auto USDT...")
+      submitFpayazCheckoutForm(data.fpayaz_checkout)
+    } catch {
+      messageApi.error("Không thể kết nối máy chủ Laravel.")
+      setSubmitting(false)
+    }
+  }
+
   const bankRecharges = React.useMemo(
-    () => recharges.filter((r) => r.method !== "binance"),
+    () => recharges.filter((r) => r.method !== "binance" && r.method !== "fpayaz"),
     [recharges]
   )
   const binanceRecharges = React.useMemo(
     () => recharges.filter((r) => r.method === "binance"),
+    [recharges]
+  )
+  const fpayazRecharges = React.useMemo(
+    () => recharges.filter((r) => r.method === "fpayaz"),
     [recharges]
   )
   const binanceVndEstimate = React.useMemo(() => {
@@ -273,6 +363,11 @@ export default function RechargePage() {
     if (!Number.isFinite(usd) || usd <= 0) return 0
     return Math.round(usd * usdExchangeRate)
   }, [binanceAmount, usdExchangeRate])
+  const fpayazVndEstimate = React.useMemo(() => {
+    const usd = Number(fpayazAmount || 0)
+    if (!Number.isFinite(usd) || usd <= 0) return 0
+    return Math.round(usd * usdExchangeRate)
+  }, [fpayazAmount, usdExchangeRate])
 
   async function handleCancelInvoice(invoiceId: number) {
     const res = await laravelApiFetch("/recharge", {
@@ -348,6 +443,19 @@ export default function RechargePage() {
                   className="size-4.5 shrink-0 rounded-full object-contain"
                 />
                 Binance Pay
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveTab("fpayaz")}
+                className={cn(
+                  "inline-flex h-10 items-center gap-2 rounded-full px-5 text-[13.5px] font-bold transition",
+                  activeTab === "fpayaz"
+                    ? "bg-emerald-600 text-white shadow-xs"
+                    : "border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-white/10 dark:bg-[#15171c] dark:text-slate-300"
+                )}
+              >
+                <Coins className="size-4" />
+                Auto USDT
               </button>
             </div>
 
@@ -475,7 +583,7 @@ export default function RechargePage() {
                   )}
                 </form>
               </div>
-            ) : (
+            ) : activeTab === "binance" ? (
               /* Binance Pay Tab (1:1 Laravel binance-pane) */
               <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-2xs dark:border-white/[0.08] dark:bg-[#15171c]">
                 <form onSubmit={handleCreateBinanceInvoice} className="space-y-5">
@@ -607,6 +715,99 @@ export default function RechargePage() {
                   )}
                 </form>
               </div>
+            ) : (
+              /* FPAYAZ USDT Auto Tab */
+              <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-2xs dark:border-white/[0.08] dark:bg-[#15171c]">
+                <form onSubmit={handleCreateFpayazInvoice} className="space-y-5">
+                  <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-200/80 bg-emerald-50/70 p-4 dark:border-emerald-500/25 dark:bg-emerald-500/10">
+                    <div className="flex items-center gap-3">
+                      <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-emerald-600 text-white shadow-xs">
+                        <Coins className="size-5" />
+                      </div>
+                      <div>
+                        <div className="text-[14px] font-bold text-slate-900 dark:text-white">
+                          Auto USDT
+                        </div>
+                        <div className="text-[12px] text-slate-600 dark:text-slate-300">
+                          Thanh toán tự động bằng USDT — Cộng tiền tức thì 24/7
+                        </div>
+                      </div>
+                    </div>
+                    <span className="inline-flex items-center rounded-full bg-emerald-600/15 px-3 py-1 font-mono text-[12px] font-bold text-emerald-700 dark:text-emerald-300">
+                      1 USDT = {usdExchangeRate.toLocaleString("vi-VN")} VND
+                    </span>
+                  </div>
+
+                  {!fpayazEnabled ? (
+                    <div className="rounded-xl border border-amber-200 bg-amber-50/80 px-4 py-3 text-[13px] text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-300">
+                      Cổng thanh toán Auto USDT chưa được cấu hình trong Admin.
+                    </div>
+                  ) : (
+                    <div className="space-y-3">
+                      <label className="block text-[13px] font-semibold text-slate-700 dark:text-slate-200">
+                        Số tiền nạp (USD / USDT)
+                      </label>
+                      <div className="flex flex-col gap-2.5 sm:flex-row">
+                        <div className="flex flex-1 overflow-hidden rounded-xl border border-slate-200 bg-white focus-within:border-emerald-500 focus-within:ring-2 focus-within:ring-emerald-500/15 dark:border-white/10 dark:bg-[#14161b]">
+                          <span className="inline-flex items-center border-r border-slate-200 bg-slate-50 px-3.5 text-[13px] font-bold text-slate-600 dark:border-white/10 dark:bg-white/[0.04] dark:text-slate-300">
+                            USDT ($)
+                          </span>
+                          <input
+                            type="number"
+                            step="any"
+                            min={0.01}
+                            value={fpayazAmount}
+                            onChange={(e) => setFpayazAmount(e.target.value)}
+                            placeholder="Nhập số USD (VD: 10.00)..."
+                            className="h-11 min-w-0 flex-1 bg-transparent px-3.5 text-[14px] font-bold text-slate-900 placeholder:font-normal placeholder:text-slate-400 focus:outline-none dark:text-white"
+                          />
+                        </div>
+                        <button
+                          type="submit"
+                          disabled={submitting}
+                          className="inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-xl bg-emerald-600 px-5 text-[13.5px] font-bold text-white shadow-xs transition hover:bg-emerald-700 disabled:opacity-60"
+                        >
+                          {submitting ? (
+                            <Loader2 className="size-4 animate-spin" />
+                          ) : (
+                            <PlusCircle className="size-4" />
+                          )}
+                          Thanh toán ngay
+                        </button>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[12.5px] text-slate-500 dark:text-slate-400">
+                        <Info className="size-3.5 shrink-0 text-emerald-500" />
+                        <span>
+                          Số tiền thực nhận dự tính:{" "}
+                          <strong className="text-emerald-600 dark:text-emerald-400">
+                            {formatVnd(fpayazVndEstimate)}
+                          </strong>{" "}
+                          (chưa tính khuyến mãi mốc nạp).
+                        </span>
+                      </div>
+
+                      <div className="flex flex-wrap gap-2 pt-1">
+                        {BINANCE_QUICK_AMOUNTS.map((amt) => (
+                          <button
+                            key={amt}
+                            type="button"
+                            onClick={() => setFpayazAmount(String(amt))}
+                            className={cn(
+                              "rounded-lg border px-3 py-1.5 font-mono text-[12.5px] font-semibold transition",
+                              Number(fpayazAmount) === amt
+                                ? "border-emerald-600 bg-emerald-600 text-white"
+                                : "border-slate-200 bg-slate-50 text-slate-700 hover:border-emerald-400 hover:text-emerald-600 dark:border-white/10 dark:bg-white/[0.04] dark:text-slate-200"
+                            )}
+                          >
+                            ${amt.toLocaleString("en-US")}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </form>
+              </div>
             )}
 
             {/* Lịch sử nạp tiền (AppTable giống /orders) */}
@@ -718,16 +919,31 @@ export default function RechargePage() {
               <AppTable<RechargeRow>
                 rowKey="id"
                 loading={loading}
-                dataSource={binanceRecharges}
-                searchPlaceholder="Tìm mã hóa đơn Binance Pay..."
-                emptyText="Chưa có lịch sử nạp tiền Binance Pay"
+                dataSource={activeTab === "fpayaz" ? fpayazRecharges : binanceRecharges}
+                searchPlaceholder={
+                  activeTab === "fpayaz"
+                    ? "Tìm mã hóa đơn Auto USDT..."
+                    : "Tìm mã hóa đơn Binance Pay..."
+                }
+                emptyText={
+                  activeTab === "fpayaz"
+                    ? "Chưa có lịch sử nạp tiền Auto USDT"
+                    : "Chưa có lịch sử nạp tiền Binance Pay"
+                }
                 columns={[
                   {
                     title: "Mã hóa đơn",
                     dataIndex: "trans_code",
                     render: (code: string, r) => (
                       <div>
-                        <span className="font-mono font-bold text-amber-600 dark:text-amber-400">
+                        <span
+                          className={cn(
+                            "font-mono font-bold",
+                            activeTab === "fpayaz"
+                              ? "text-emerald-600 dark:text-emerald-400"
+                              : "text-amber-600 dark:text-amber-400"
+                          )}
+                        >
                           #{code}
                         </span>
                         <div className="text-[11px] text-slate-400">
@@ -846,7 +1062,14 @@ export default function RechargePage() {
                       className="flex items-center justify-between gap-2 py-2.5 first:pt-0 last:pb-0"
                     >
                       <span className="text-[13px] font-semibold text-slate-700 dark:text-slate-200">
-                        Nạp từ {formatPrice(m.min_amount)}
+                        {pick("Deposit from", "Nạp từ")}{" "}
+                        <span className="font-mono font-bold text-slate-900 dark:text-white">
+                          $
+                          {(m.min_amount / (usdExchangeRate || 25000)).toLocaleString("en-US", {
+                            minimumFractionDigits: 0,
+                            maximumFractionDigits: 2,
+                          })}
+                        </span>
                       </span>
                       <span className="rounded-full bg-amber-500/15 px-2.5 py-0.5 text-[12px] font-bold text-amber-600 dark:text-amber-400">
                         {m.display_bonus_percent || `+${m.bonus_percent}%`}

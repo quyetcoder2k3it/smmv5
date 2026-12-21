@@ -1,12 +1,16 @@
 import type { Metadata, Viewport } from "next"
+import { cookies } from "next/headers"
 import Script from "next/script"
 import { Analytics } from "@vercel/analytics/next"
 import { Geist, Geist_Mono } from "next/font/google"
 
 import "./globals.css"
 import { ThemeProvider } from "@/components/theme-provider"
+import { BrandingProvider } from "@/components/providers/branding-provider"
+import { I18nProvider } from "@/components/providers/i18n-provider"
 import { AntdProvider } from "@/components/providers/antd-provider"
 import { CurrencyProvider } from "@/components/providers/currency-provider"
+import { isRtlLocale, normalizeLocale } from "@/lib/i18n/dictionaries"
 import {
   buildJsonLdSchemas,
   buildRootMetadata,
@@ -48,12 +52,14 @@ export default async function RootLayout({
 }: Readonly<{
   children: React.ReactNode
 }>) {
-  const cfg = await getSiteSeoConfig()
+  const [cfg, cookieStore] = await Promise.all([getSiteSeoConfig(), cookies()])
   const { allSchemas } = buildJsonLdSchemas(cfg)
+  const initialLocale = normalizeLocale(cookieStore.get("app_lang")?.value)
 
   return (
     <html
-      lang="vi"
+      lang={initialLocale}
+      dir={isRtlLocale(initialLocale) ? "rtl" : "ltr"}
       suppressHydrationWarning
       className={cn("antialiased", fontMono.variable, "font-sans", geist.variable)}
     >
@@ -83,9 +89,19 @@ export default async function RootLayout({
           />
         ))}
         <ThemeProvider>
-          <AntdProvider>
-            <CurrencyProvider>{children}</CurrencyProvider>
-          </AntdProvider>
+          <BrandingProvider
+            initialBranding={{
+              siteName: cfg.siteName,
+              logo: cfg.logoDarkUrl || cfg.logoUrl || null,
+              favicon: cfg.hasCustomFavicon ? cfg.faviconUrl : null,
+            }}
+          >
+            <I18nProvider initialLocale={initialLocale}>
+              <AntdProvider>
+                <CurrencyProvider>{children}</CurrencyProvider>
+              </AntdProvider>
+            </I18nProvider>
+          </BrandingProvider>
         </ThemeProvider>
       </body>
     </html>

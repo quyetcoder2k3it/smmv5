@@ -7,7 +7,9 @@ import {
   Activity,
   AlertCircle,
   AlertTriangle,
+  ArrowDown,
   ArrowRight,
+  ArrowUp,
   Ban,
   Bell,
   Calendar,
@@ -16,11 +18,14 @@ import {
   ClipboardPaste,
   Clock,
   CreditCard,
+  Copy,
+  DollarSign,
   FileText,
   FileWarning,
   Headphones,
   Info,
   Link2,
+  Hash,
   Loader2,
   Lock,
   Mail,
@@ -44,6 +49,7 @@ import { AppLayout } from "@/components/dashboard/app-layout"
 import { AdminAttributeBadges } from "@/components/ui/admin-attribute-badges"
 import { useNotify } from "@/components/providers/antd-provider"
 import { useCurrency } from "@/components/providers/currency-provider"
+import { useI18n } from "@/components/providers/i18n-provider"
 import { SearchableSelect } from "@/components/ui/searchable-select"
 import { laravelApiFetch, peekLaravelApiCache } from "@/lib/api-client"
 import { getUploadThumbnailUrl } from "@/lib/image-optimization"
@@ -87,6 +93,19 @@ interface ServiceItem {
   service_type?: string | null
   avg_seconds?: number | null
   status: string
+}
+
+interface RecentCompletedOrder {
+  quantity: number
+  duration_seconds: number
+  completed_at: string
+}
+
+interface ServiceOrderMetrics {
+  start_time_min_seconds: number | null
+  start_time_max_seconds: number | null
+  speed_min_per_day: number | null
+  speed_max_per_day: number | null
 }
 
 const REACTION_OPTIONS = [
@@ -133,6 +152,49 @@ function formatSecondsHMS(seconds?: number | null): string {
   const m = Math.floor((total % 3600) / 60)
   const s = total % 60
   return [h, m, s].map((v) => String(v).padStart(2, "0")).join(":")
+}
+
+function formatRecentDuration(seconds: number): string {
+  const total = Math.max(0, Math.floor(seconds))
+  const hours = Math.floor(total / 3600)
+  const minutes = Math.floor((total % 3600) / 60)
+  const remainingSeconds = total % 60
+  const parts: string[] = []
+
+  if (hours > 0) parts.push(`${hours} hr`)
+  if (minutes > 0) parts.push(`${minutes} min`)
+  if (remainingSeconds > 0 || parts.length === 0) parts.push(`${remainingSeconds} sec`)
+  return parts.join(" ")
+}
+
+function formatTimeAgo(value: string): string | null {
+  const completedAt = new Date(value).getTime()
+  if (!Number.isFinite(completedAt)) return null
+
+  const seconds = Math.max(0, Math.floor((Date.now() - completedAt) / 1000))
+  if (seconds < 60) return `${seconds} sec ago`
+  const minutes = Math.floor(seconds / 60)
+  if (minutes < 60) return `${minutes} min ago`
+  const hours = Math.floor(minutes / 60)
+  if (hours < 24) return `${hours} hr ago`
+  const days = Math.floor(hours / 24)
+  return `${days} day${days === 1 ? "" : "s"} ago`
+}
+
+function formatStartTimeRange(minSeconds: number | null, maxSeconds: number | null): string {
+  if (minSeconds === null || maxSeconds === null) return "Chưa đủ dữ liệu"
+  const minMinutes = Math.floor(minSeconds / 60)
+  const maxMinutes = Math.ceil(maxSeconds / 60)
+  return minMinutes === maxMinutes
+    ? `≈ ${minMinutes} minutes`
+    : `≈ ${minMinutes} → ${maxMinutes} minutes`
+}
+
+function formatSpeedRange(minPerDay: number | null, maxPerDay: number | null): string {
+  if (minPerDay === null || maxPerDay === null) return "Chưa đủ dữ liệu"
+  return minPerDay === maxPerDay
+    ? `≈ ${minPerDay}/Day`
+    : `≈ ${minPerDay} → ${maxPerDay}/Day`
 }
 
 function isCommentServiceType(type?: string | null): boolean {
@@ -183,6 +245,7 @@ export function NewOrderClient({
 }) {
   const messageApi = useNotify()
   const { formatPrice, activeCurrency } = useCurrency()
+  const { pick } = useI18n()
 
   const formatServicePer1k = React.useCallback(
     (srv: ServiceItem) => {
@@ -231,6 +294,12 @@ export function NewOrderClient({
   const [selectedServiceId, setSelectedServiceId] = React.useState<number | undefined>(
     initialFirstService?.id
   )
+  const [recentCompletedResult, setRecentCompletedResult] = React.useState<{
+    serviceId: number
+    orders: RecentCompletedOrder[]
+    metrics: ServiceOrderMetrics | null
+    error?: boolean
+  } | null>(null)
   const hasInitializedSelectionRef = React.useRef(Boolean(initialFirstPlatform))
 
   const [orderMode, setOrderMode] = React.useState<"one" | "many">("one")
@@ -357,6 +426,118 @@ export function NewOrderClient({
     [services, selectedServiceId]
   )
 
+  React.useEffect(() => {
+    if (!activeService?.id) return
+
+    const serviceId = activeService.id
+    const controller = new AbortController()
+    laravelApiFetch(`/server-progress/${serviceId}?_t=${Date.now()}`, {
+      cache: "no-store",
+      signal: controller.signal,
+    })
+      .then(async (response) => {
+        if (!response.ok) throw new Error("Unable to load recent completed orders.")
+        return (await response.json()) as {
+          recent_completed?: RecentCompletedOrder[]
+          service_metrics?: ServiceOrderMetrics
+        }
+      })
+      .then((data) => {
+        setRecentCompletedResult({
+          serviceId,
+          orders: Array.isArray(data.recent_completed) ? data.recent_completed : [],
+          metrics: data.service_metrics ?? null,
+        })
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) {
+          setRecentCompletedResult({ serviceId, orders: [], metrics: null, error: true })
+        }
+      })
+
+    return () => controller.abort()
+  }, [activeService?.id])
+
+  const recentCompleted =
+    recentCompletedResult?.serviceId === activeService?.id ? recentCompletedResult : null
+  const recentCompletedLoading = Boolean(activeService && !recentCompleted)
+  const serviceMetrics = recentCompleted?.metrics ?? null
+  const lastCompletedAgo = recentCompleted?.orders[0]
+    ? formatTimeAgo(recentCompleted.orders[0].completed_at)
+    : null
+
+  const serviceInfoItems = React.useMemo(() => {
+    if (!activeService) return []
+
+    const loadingValue = recentCompletedLoading
+      ? "Đang tải..."
+      : recentCompleted?.error
+        ? "Không thể tải dữ liệu"
+        : "Chưa đủ dữ liệu"
+
+    return [
+      {
+        label: "SERVICE ID",
+        value: String(activeService.custom_id || activeService.id),
+        icon: <Hash className="size-4" />,
+        iconClass: "bg-violet-100 text-violet-600 dark:bg-violet-500/15 dark:text-violet-400",
+        copyable: true,
+      },
+      {
+        label: "PRICE / 1000",
+        value: formatServicePer1k(activeService),
+        icon: <DollarSign className="size-4" />,
+        iconClass: "bg-amber-100 text-amber-600 dark:bg-amber-500/15 dark:text-amber-400",
+      },
+      {
+        label: "REFILL",
+        value: activeService.is_warranty ? "Refill" : "No Refill",
+        icon: <RotateCcw className="size-4" />,
+        iconClass: "bg-sky-100 text-sky-600 dark:bg-sky-500/15 dark:text-sky-400",
+      },
+      {
+        label: "CANCEL BUTTON",
+        value: activeService.is_refund ? "Yes" : "No",
+        icon: <XCircle className="size-4" />,
+        iconClass: "bg-slate-100 text-slate-600 dark:bg-slate-500/15 dark:text-slate-400",
+      },
+      {
+        label: "MIN",
+        value: Number(activeService.min_qty || 0).toLocaleString("en-US"),
+        icon: <ArrowDown className="size-4" />,
+        iconClass: "bg-cyan-100 text-cyan-600 dark:bg-cyan-500/15 dark:text-cyan-400",
+      },
+      {
+        label: "MAX",
+        value: Number(activeService.max_qty || 0).toLocaleString("en-US"),
+        icon: <ArrowUp className="size-4" />,
+        iconClass: "bg-pink-100 text-pink-600 dark:bg-pink-500/15 dark:text-pink-400",
+      },
+      {
+        label: "START TIME",
+        value: serviceMetrics
+          ? formatStartTimeRange(
+              serviceMetrics.start_time_min_seconds,
+              serviceMetrics.start_time_max_seconds
+            )
+          : loadingValue,
+        icon: <Clock className="size-4" />,
+        iconClass: "bg-orange-100 text-orange-600 dark:bg-orange-500/15 dark:text-orange-400",
+      },
+      {
+        label: "SPEED",
+        value: serviceMetrics
+          ? formatSpeedRange(
+              serviceMetrics.speed_min_per_day,
+              serviceMetrics.speed_max_per_day
+            )
+          : loadingValue,
+        icon: <Activity className="size-4" />,
+        iconClass: "bg-emerald-100 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-400",
+      },
+    ]
+  }, [activeService, formatServicePer1k, recentCompleted?.error, recentCompletedLoading, serviceMetrics])
+
   const isCommentMode = isCommentServiceType(activeService?.service_type)
   const needsCommentUsername =
     activeService?.service_type === "Comment Likes" ||
@@ -394,6 +575,16 @@ export function NewOrderClient({
     const firstS = firstC ? services.find((s) => s.service_id === firstC.id) : undefined
     setSelectedServiceId(firstS?.id)
     if (firstS) setQuantity(Math.max(firstS.min_qty || 100, 100))
+  }
+
+  async function copyServiceId() {
+    if (!activeService) return
+    try {
+      await navigator.clipboard.writeText(String(activeService.custom_id || activeService.id))
+      messageApi.success("Đã sao chép Service ID.")
+    } catch {
+      messageApi.error("Không thể truy cập clipboard.")
+    }
   }
 
   function handleCategoryChange(cid: number) {
@@ -938,6 +1129,47 @@ export function NewOrderClient({
                   </div>
                 )}
 
+                {activeService && (
+                  <div className="space-y-1.5">
+                    <div className="text-[11.5px] font-semibold text-slate-600 dark:text-slate-300">
+                      Recent Completed Time
+                    </div>
+                    {recentCompletedLoading ? (
+                      <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                        Loading recent completed orders...
+                      </div>
+                    ) : recentCompleted?.error ? (
+                      <div className="text-[11px] text-rose-600 dark:text-rose-400">
+                        Could not load recent completed orders.
+                      </div>
+                    ) : recentCompleted?.orders.length ? (
+                      <>
+                        <div className="flex flex-wrap gap-1.5">
+                          {recentCompleted.orders.map((order, index) => (
+                            <span
+                              key={`${order.completed_at}-${order.quantity}-${index}`}
+                              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] font-medium text-slate-700 dark:border-white/10 dark:bg-white/[0.04] dark:text-slate-200"
+                            >
+                              <Clock className="size-3 text-slate-500 dark:text-slate-400" />
+                              {order.quantity.toLocaleString("en-US")} ={" "}
+                              {formatRecentDuration(order.duration_seconds)}
+                            </span>
+                          ))}
+                        </div>
+                        {lastCompletedAgo && (
+                          <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                            Last completed {lastCompletedAgo}
+                          </div>
+                        )}
+                      </>
+                    ) : (
+                      <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                        No recent completed orders.
+                      </div>
+                    )}
+                  </div>
+                )}
+
                 {/* 5. Liên Kết / UID Cần Tăng + Segmented Một / Nhiều */}
                 <div>
                   <div className="mb-1.5 flex items-center justify-between gap-2">
@@ -1337,6 +1569,55 @@ export function NewOrderClient({
               </div>
             </div>
 
+            <div className="overflow-hidden rounded-xl border border-slate-200/80 bg-white shadow-2xs dark:border-white/[0.08] dark:bg-[#15171c]">
+              <div className="border-b border-slate-100 px-5 py-3.5 dark:border-white/[0.07]">
+                <h3 className="text-[13.5px] font-bold tracking-wide text-slate-900 uppercase dark:text-slate-100">
+                  Thông Tin Dịch Vụ
+                </h3>
+              </div>
+              {activeService ? (
+                <div className="grid grid-cols-2 gap-2 p-3">
+                  {serviceInfoItems.map((item) => (
+                    <div
+                      key={item.label}
+                      className="flex min-w-0 items-center gap-2 rounded-lg border border-slate-200/80 bg-white px-2.5 py-2 dark:border-white/10 dark:bg-[#15171c]"
+                    >
+                      <div
+                        className={cn(
+                          "flex size-8 shrink-0 items-center justify-center rounded-md",
+                          item.iconClass
+                        )}
+                      >
+                        {item.icon}
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <div className="text-[10px] font-bold tracking-wide text-slate-500 uppercase dark:text-slate-400">
+                          {item.label}
+                        </div>
+                        <div className="truncate text-[12px] font-bold text-slate-900 dark:text-slate-100">
+                          {item.value}
+                        </div>
+                      </div>
+                      {item.copyable && (
+                        <button
+                          type="button"
+                          onClick={copyServiceId}
+                          aria-label="Sao chép Service ID"
+                          className="inline-flex size-7 shrink-0 items-center justify-center rounded-md text-slate-500 transition hover:bg-slate-100 hover:text-blue-600 dark:text-slate-400 dark:hover:bg-white/10 dark:hover:text-blue-400"
+                        >
+                          <Copy className="size-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="p-4 text-[12px] text-slate-500 dark:text-slate-400">
+                  Chọn dịch vụ để xem thông tin.
+                </div>
+              )}
+            </div>
+
             {/* Card 2: LƯU Ý MUA HÀNG */}
             <div className="overflow-hidden rounded-xl border border-slate-200/80 bg-white shadow-2xs dark:border-white/[0.08] dark:bg-[#15171c]">
               <div className="flex items-center gap-2 border-b border-slate-100 px-5 py-3.5 dark:border-white/[0.07]">
@@ -1352,39 +1633,56 @@ export function NewOrderClient({
                   <div className="flex items-center gap-2.5">
                     <ShieldAlert className="size-5 shrink-0 text-amber-500" />
                     <span className="font-bold text-slate-900 dark:text-white">
-                      Quy định quan trọng — Vui lòng đọc kỹ trước khi sử dụng dịch vụ
+                      {pick(
+                        "Important Rules — Please read carefully before using our services",
+                        "Quy định quan trọng — Vui lòng đọc kỹ trước khi sử dụng dịch vụ"
+                      )}
                     </span>
                   </div>
 
                   <div className="flex items-start gap-2.5 pl-1">
                     <Ban className="mt-0.5 size-4 shrink-0 text-rose-500" />
                     <p>
-                      Nghiêm cấm tuyệt đối mọi hành vi buff hoặc tạo đơn hàng có nội dung vi phạm
-                      pháp luật, liên quan đến chính trị nhạy cảm, đồi trụy, bạo lực, kích động,
-                      phân biệt đối xử hoặc bất kỳ nội dung nào bị cấm theo quy định của pháp luật
-                      Việt Nam và chính sách hệ thống.
+                      {pick(
+                        "Strictly prohibited from placing orders for content that violates the law, involves sensitive political issues, adult/explicit material, violence, incitement, discrimination, or any content prohibited by applicable laws and platform policies.",
+                        "Nghiêm cấm tuyệt đối mọi hành vi buff hoặc tạo đơn hàng có nội dung vi phạm pháp luật, liên quan đến chính trị nhạy cảm, đồi trụy, bạo lực, kích động, phân biệt đối xử hoặc bất kỳ nội dung nào bị cấm theo quy định của pháp luật Việt Nam và chính sách hệ thống."
+                      )}
                     </p>
                   </div>
 
                   <p className="pl-1 text-slate-500 dark:text-slate-400">
-                    Việc cố ý sử dụng hệ thống để tăng tương tác cho các nội dung trên sẽ dẫn đến
-                    các biện pháp xử lý nghiêm khắc, bao gồm nhưng không giới hạn:
+                    {pick(
+                      "Intentionally using the system to boost engagement for such content will result in strict enforcement actions, including but not limited to:",
+                      "Việc cố ý sử dụng hệ thống để tăng tương tác cho các nội dung trên sẽ dẫn đến các biện pháp xử lý nghiêm khắc, bao gồm nhưng không giới hạn:"
+                    )}
                   </p>
 
                   <ul className="space-y-2 pl-1">
                     <li className="flex items-start gap-2.5">
                       <XCircle className="mt-0.5 size-4 shrink-0 text-rose-500" />
-                      <span>Trừ toàn bộ số dư tài khoản mà không cần báo trước.</span>
+                      <span>
+                        {pick(
+                          "Forfeiture of full account balance without prior notice.",
+                          "Trừ toàn bộ số dư tài khoản mà không cần báo trước."
+                        )}
+                      </span>
                     </li>
                     <li className="flex items-start gap-2.5">
                       <Lock className="mt-0.5 size-4 shrink-0 text-rose-500" />
-                      <span>Khóa tài khoản vĩnh viễn và cấm mọi hành vi tạo tài khoản mới.</span>
+                      <span>
+                        {pick(
+                          "Permanent account ban and prohibition from creating new accounts.",
+                          "Khóa tài khoản vĩnh viễn và cấm mọi hành vi tạo tài khoản mới."
+                        )}
+                      </span>
                     </li>
                     <li className="flex items-start gap-2.5">
                       <FileWarning className="mt-0.5 size-4 shrink-0 text-rose-500" />
                       <span>
-                        Chịu trách nhiệm trước pháp luật nếu nội dung mang tính chất nghiêm trọng
-                        hoặc gây hậu quả.
+                        {pick(
+                          "Full legal liability if the content is severe or causes harm.",
+                          "Chịu trách nhiệm trước pháp luật nếu nội dung mang tính chất nghiêm trọng hoặc gây hậu quả."
+                        )}
                       </span>
                     </li>
                   </ul>
@@ -1395,40 +1693,61 @@ export function NewOrderClient({
                   <div className="flex items-center gap-2.5">
                     <RefreshCw className="size-5 shrink-0 text-amber-500" />
                     <span className="font-bold text-slate-900 dark:text-white">
-                      Về việc đặt đơn ở nhiều nơi cùng lúc
+                      {pick(
+                        "About Ordering From Multiple Panels Simultaneously",
+                        "Về việc đặt đơn ở nhiều nơi cùng lúc"
+                      )}
                     </span>
                   </div>
 
                   <p className="pl-1 text-slate-500 dark:text-slate-400">
-                    Nếu đơn hàng đang được hệ thống xử lý mà bạn vẫn tiếp tục đặt cùng một link ở
-                    các hệ thống khác, hoặc đặt nhiều đơn chồng lên nhau cho cùng một nội dung, rất
-                    dễ xảy ra tình trạng:
+                    {pick(
+                      "If an order is currently being processed and you place another order for the same link on another panel, or stack overlapping orders for the same content, it may cause:",
+                      "Nếu đơn hàng đang được hệ thống xử lý mà bạn vẫn tiếp tục đặt cùng một link ở các hệ thống khác, hoặc đặt nhiều đơn chồng lên nhau cho cùng một nội dung, rất dễ xảy ra tình trạng:"
+                    )}
                   </p>
 
                   <ul className="space-y-2 pl-1">
                     <li className="flex items-start gap-2.5">
                       <Activity className="mt-0.5 size-4 shrink-0 text-amber-500" />
-                      <span>Số lượng tăng không đều giữa các bên.</span>
+                      <span>
+                        {pick(
+                          "Uneven delivery counts across providers.",
+                          "Số lượng tăng không đều giữa các bên."
+                        )}
+                      </span>
                     </li>
                     <li className="flex items-start gap-2.5">
                       <Activity className="mt-0.5 size-4 shrink-0 text-amber-500" />
-                      <span>Bị hụt, thiếu số lượng so với dự tính.</span>
+                      <span>
+                        {pick(
+                          "Shortfall compared to expected quantity.",
+                          "Bị hụt, thiếu số lượng so với dự tính."
+                        )}
+                      </span>
                     </li>
                     <li className="flex items-start gap-2.5">
                       <Activity className="mt-0.5 size-4 shrink-0 text-amber-500" />
-                      <span>Khó đối soát vì dữ liệu bị thay đổi liên tục.</span>
+                      <span>
+                        {pick(
+                          "Difficult to reconcile due to constantly changing metrics.",
+                          "Khó đối soát vì dữ liệu bị thay đổi liên tục."
+                        )}
+                      </span>
                     </li>
                   </ul>
 
                   <div className="flex items-start gap-2 pt-0.5">
                     <ArrowRight className="mt-1 size-4 shrink-0 text-blue-500" />
                     <p className="text-slate-700 dark:text-slate-200">
-                      Trong những trường hợp này, hệ thống{" "}
+                      {pick("In such cases, the system is ", "Trong những trường hợp này, hệ thống ")}
                       <strong className="text-slate-900 dark:text-white">
-                        không chịu trách nhiệm
-                      </strong>{" "}
-                      giải quyết, hoàn tiền hoặc bù số lượng. Vui lòng tránh đặt đơn trùng lặp để
-                      đảm bảo hiệu quả tốt nhất.
+                        {pick("not responsible", "không chịu trách nhiệm")}
+                      </strong>
+                      {pick(
+                        " for resolving, refunding, or refilling the difference. Please avoid placing duplicate orders for the best results.",
+                        " giải quyết, hoàn tiền hoặc bù số lượng. Vui lòng tránh đặt đơn trùng lặp để đảm bảo hiệu quả tốt nhất."
+                      )}
                     </p>
                   </div>
                 </div>
@@ -1437,10 +1756,17 @@ export function NewOrderClient({
                 <div className="flex items-start gap-2.5 p-5">
                   <Info className="mt-0.5 size-5 shrink-0 text-blue-500" />
                   <p className="text-slate-700 dark:text-slate-200">
-                    Đơn đặt sai thông tin như sai link, sai ID, sai thông số cấu hình hoặc tự ý
-                    chỉnh sửa trong khi hệ thống đang chạy sẽ{" "}
-                    <strong className="text-slate-900 dark:text-white">không được hoàn tiền</strong>{" "}
-                    vì lỗi xuất phát từ phía người dùng.
+                    {pick(
+                      "Orders placed with incorrect details (wrong link, wrong ID, invalid settings) or modified while running are ",
+                      "Đơn đặt sai thông tin như sai link, sai ID, sai thông số cấu hình hoặc tự ý chỉnh sửa trong khi hệ thống đang chạy sẽ "
+                    )}
+                    <strong className="text-slate-900 dark:text-white">
+                      {pick("non-refundable", "không được hoàn tiền")}
+                    </strong>
+                    {pick(
+                      " as the error originates from the user.",
+                      " vì lỗi xuất phát từ phía người dùng."
+                    )}
                   </p>
                 </div>
 
@@ -1449,27 +1775,34 @@ export function NewOrderClient({
                   <div className="flex items-center gap-2.5">
                     <Settings className="size-5 shrink-0 text-emerald-500" />
                     <span className="font-bold text-slate-900 dark:text-white">
-                      Hỗ trợ khi có lỗi phát sinh
+                      {pick("Support When Issues Occur", "Hỗ trợ khi có lỗi phát sinh")}
                     </span>
                   </div>
 
                   <p className="pl-1 text-slate-500 dark:text-slate-400">
-                    Nếu có lỗi phát sinh từ hệ thống, chúng tôi sẽ kiểm tra và hỗ trợ xử lý. Vui
-                    lòng đảm bảo cung cấp đầy đủ:
+                    {pick(
+                      "If a system issue occurs, we will investigate and assist you. Please make sure to provide:",
+                      "Nếu có lỗi phát sinh từ hệ thống, chúng tôi sẽ kiểm tra và hỗ trợ xử lý. Vui lòng đảm bảo cung cấp đầy đủ:"
+                    )}
                   </p>
 
                   <ul className="space-y-2 pl-1">
                     <li className="flex items-center gap-2.5">
                       <Link2 className="size-4 shrink-0 text-slate-400" />
-                      <span>Link đơn hàng</span>
+                      <span>{pick("Order link", "Link đơn hàng")}</span>
                     </li>
                     <li className="flex items-center gap-2.5">
                       <FileText className="size-4 shrink-0 text-slate-400" />
-                      <span>Bằng chứng lỗi (ảnh chụp màn hình, video nếu có)</span>
+                      <span>
+                        {pick(
+                          "Proof of issue (screenshot or video if available)",
+                          "Bằng chứng lỗi (ảnh chụp màn hình, video nếu có)"
+                        )}
+                      </span>
                     </li>
                     <li className="flex items-center gap-2.5">
                       <Clock className="size-4 shrink-0 text-slate-400" />
-                      <span>Thời gian bắt đầu chạy</span>
+                      <span>{pick("Order start time", "Thời gian bắt đầu chạy")}</span>
                     </li>
                   </ul>
                 </div>
@@ -1479,7 +1812,7 @@ export function NewOrderClient({
                   <div className="flex items-center gap-2.5">
                     <MessageCircle className="size-5 shrink-0 text-blue-500" />
                     <span className="font-bold text-slate-900 dark:text-white">
-                      Kênh hỗ trợ chính thức
+                      {pick("Official Support Channels", "Kênh hỗ trợ chính thức")}
                     </span>
                   </div>
 
@@ -1487,29 +1820,39 @@ export function NewOrderClient({
                     <li className="flex items-start gap-2.5">
                       <Mail className="mt-0.5 size-4 shrink-0 text-slate-400" />
                       <span>
-                        Nhấn nút <strong className="text-slate-900 dark:text-white">Hỗ trợ</strong>{" "}
-                        ở góc phải màn hình để gửi yêu cầu nhanh.
+                        {pick("Click the ", "Nhấn nút ")}
+                        <strong className="text-slate-900 dark:text-white">
+                          {pick("Support", "Hỗ trợ")}
+                        </strong>
+                        {pick(
+                          " button in the bottom-right corner to send a quick request.",
+                          " ở góc phải màn hình để gửi yêu cầu nhanh."
+                        )}
                       </span>
                     </li>
                     <li className="flex items-start gap-2.5">
                       <PhoneCall className="mt-0.5 size-4 shrink-0 text-slate-400" />
                       <span>
-                        Truy cập mục{" "}
+                        {pick("Visit ", "Truy cập mục ")}
                         <Link
                           href="/tickets"
                           className="font-bold text-slate-900 underline-offset-2 hover:text-blue-600 hover:underline dark:text-white dark:hover:text-blue-400"
                         >
-                          Liên hệ hỗ trợ
-                        </Link>{" "}
-                        để nhận sự trợ giúp từ đội ngũ admin.
+                          {pick("Contact Support", "Liên hệ hỗ trợ")}
+                        </Link>
+                        {pick(
+                          " to get assistance from our admin team.",
+                          " để nhận sự trợ giúp từ đội ngũ admin."
+                        )}
                       </span>
                     </li>
                   </ul>
 
                   <p className="pt-2 text-center text-[12px] text-slate-400 dark:text-slate-500">
-                    Chúng tôi luôn nỗ lực đem lại trải nghiệm tốt nhất cho khách hàng. Việc tuân thủ
-                    đúng quy định sẽ giúp hệ thống hoạt động ổn định, an toàn và hiệu quả cho tất cả
-                    người dùng.
+                    {pick(
+                      "We strive to deliver the best experience for our customers. Following these guidelines helps keep the platform stable, safe, and effective for everyone.",
+                      "Chúng tôi luôn nỗ lực đem lại trải nghiệm tốt nhất cho khách hàng. Việc tuân thủ đúng quy định sẽ giúp hệ thống hoạt động ổn định, an toàn và hiệu quả cho tất cả người dùng."
+                    )}
                   </p>
                 </div>
               </div>
@@ -1674,35 +2017,55 @@ export function NewOrderClient({
           <div className="space-y-2.5">
             <h4 className="flex items-center gap-2 text-[14.5px] font-bold text-slate-900 dark:text-white">
               <ShieldAlert className="size-4 shrink-0 text-rose-500" />
-              Quy định quan trọng — Vui lòng đọc kỹ trước khi sử dụng dịch vụ
+              {pick(
+                "Important Rules — Please read carefully before using our services",
+                "Quy định quan trọng — Vui lòng đọc kỹ trước khi sử dụng dịch vụ"
+              )}
             </h4>
             <p>
-              Nghiêm cấm tuyệt đối mọi hành vi buff hoặc tạo đơn hàng có nội dung vi phạm pháp
-              luật, liên quan đến chính trị nhạy cảm, đồi trụy, bạo lực, kích động, phân biệt đối
-              xử hoặc bất kỳ nội dung nào bị cấm theo quy định của pháp luật Việt Nam và chính sách
-              hệ thống.
+              {pick(
+                "Strictly prohibited from placing orders for content that violates the law, involves sensitive political issues, adult/explicit material, violence, incitement, discrimination, or any content prohibited by applicable laws and platform policies.",
+                "Nghiêm cấm tuyệt đối mọi hành vi buff hoặc tạo đơn hàng có nội dung vi phạm pháp luật, liên quan đến chính trị nhạy cảm, đồi trụy, bạo lực, kích động, phân biệt đối xử hoặc bất kỳ nội dung nào bị cấm theo quy định của pháp luật Việt Nam và chính sách hệ thống."
+              )}
             </p>
-            <p>Việc cố ý sử dụng hệ thống cho các nội dung trên có thể dẫn đến:</p>
+            <p>
+              {pick(
+                "Intentionally using the system for the above content may result in:",
+                "Việc cố ý sử dụng hệ thống cho các nội dung trên có thể dẫn đến:"
+              )}
+            </p>
             <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
               <div className="flex items-start gap-2.5">
                 <span className="mt-0.5 flex size-5.5 shrink-0 items-center justify-center rounded-full bg-rose-50 text-rose-500 dark:bg-rose-500/15 dark:text-rose-400">
                   <AlertTriangle className="size-3.5" />
                 </span>
-                <span>Trừ toàn bộ số dư tài khoản mà không cần báo trước.</span>
-              </div>
-              <div className="flex items-start gap-2.5">
-                <span className="mt-0.5 flex size-5.5 shrink-0 items-center justify-center rounded-full bg-rose-50 text-rose-500 dark:bg-rose-500/15 dark:text-rose-400">
-                  <AlertTriangle className="size-3.5" />
+                <span>
+                  {pick(
+                    "Forfeiture of full account balance without prior notice.",
+                    "Trừ toàn bộ số dư tài khoản mà không cần báo trước."
+                  )}
                 </span>
-                <span>Khóa tài khoản vĩnh viễn và cấm mọi hành vi tạo tài khoản mới.</span>
               </div>
               <div className="flex items-start gap-2.5">
                 <span className="mt-0.5 flex size-5.5 shrink-0 items-center justify-center rounded-full bg-rose-50 text-rose-500 dark:bg-rose-500/15 dark:text-rose-400">
                   <AlertTriangle className="size-3.5" />
                 </span>
                 <span>
-                  Chịu trách nhiệm trước pháp luật nếu nội dung mang tính chất nghiêm trọng hoặc gây
-                  hậu quả.
+                  {pick(
+                    "Permanent account ban and prohibition from creating new accounts.",
+                    "Khóa tài khoản vĩnh viễn và cấm mọi hành vi tạo tài khoản mới."
+                  )}
+                </span>
+              </div>
+              <div className="flex items-start gap-2.5">
+                <span className="mt-0.5 flex size-5.5 shrink-0 items-center justify-center rounded-full bg-rose-50 text-rose-500 dark:bg-rose-500/15 dark:text-rose-400">
+                  <AlertTriangle className="size-3.5" />
+                </span>
+                <span>
+                  {pick(
+                    "Full legal liability if the content is severe or causes harm.",
+                    "Chịu trách nhiệm trước pháp luật nếu nội dung mang tính chất nghiêm trọng hoặc gây hậu quả."
+                  )}
                 </span>
               </div>
             </div>
@@ -1712,38 +2075,61 @@ export function NewOrderClient({
           <div className="space-y-2.5">
             <h4 className="flex items-center gap-2 text-[14.5px] font-bold text-slate-900 dark:text-white">
               <AlertCircle className="size-4 shrink-0 text-amber-500" />
-              Về việc đặt đơn ở nhiều nơi cùng lúc
+              {pick(
+                "About Ordering From Multiple Panels Simultaneously",
+                "Về việc đặt đơn ở nhiều nơi cùng lúc"
+              )}
             </h4>
             <p>
-              Nếu đơn hàng đang được hệ thống xử lý mà bạn vẫn tiếp tục đặt cùng một link ở các hệ
-              thống khác, hoặc đặt nhiều đơn chồng lên nhau cho cùng một nội dung, rất dễ xảy ra
-              tình trạng:
+              {pick(
+                "If an order is currently being processed and you place another order for the same link on another panel, or stack overlapping orders for the same content, it may cause:",
+                "Nếu đơn hàng đang được hệ thống xử lý mà bạn vẫn tiếp tục đặt cùng một link ở các hệ thống khác, hoặc đặt nhiều đơn chồng lên nhau cho cùng một nội dung, rất dễ xảy ra tình trạng:"
+              )}
             </p>
             <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
               <div className="flex items-start gap-2.5">
                 <span className="mt-0.5 flex size-5.5 shrink-0 items-center justify-center rounded-full bg-amber-50 text-amber-500 dark:bg-amber-500/15 dark:text-amber-400">
                   <Info className="size-3.5" />
                 </span>
-                <span>Số lượng tăng không đều giữa các bên.</span>
+                <span>
+                  {pick(
+                    "Uneven delivery counts across providers.",
+                    "Số lượng tăng không đều giữa các bên."
+                  )}
+                </span>
               </div>
               <div className="flex items-start gap-2.5">
                 <span className="mt-0.5 flex size-5.5 shrink-0 items-center justify-center rounded-full bg-amber-50 text-amber-500 dark:bg-amber-500/15 dark:text-amber-400">
                   <Info className="size-3.5" />
                 </span>
-                <span>Bị hụt, thiếu số lượng so với dự tính.</span>
+                <span>
+                  {pick(
+                    "Shortfall compared to expected quantity.",
+                    "Bị hụt, thiếu số lượng so với dự tính."
+                  )}
+                </span>
               </div>
               <div className="flex items-start gap-2.5">
                 <span className="mt-0.5 flex size-5.5 shrink-0 items-center justify-center rounded-full bg-amber-50 text-amber-500 dark:bg-amber-500/15 dark:text-amber-400">
                   <Info className="size-3.5" />
                 </span>
-                <span>Khó đối soát vì dữ liệu bị thay đổi liên tục.</span>
+                <span>
+                  {pick(
+                    "Difficult to reconcile due to constantly changing metrics.",
+                    "Khó đối soát vì dữ liệu bị thay đổi liên tục."
+                  )}
+                </span>
               </div>
             </div>
             <p>
-              Trong những trường hợp này, hệ thống{" "}
-              <strong className="text-slate-900 dark:text-white">không chịu trách nhiệm</strong>{" "}
-              giải quyết, hoàn tiền hoặc bù số lượng. Vui lòng tránh đặt đơn trùng lặp để đảm bảo
-              hiệu quả tốt nhất.
+              {pick("In such cases, the system is ", "Trong những trường hợp này, hệ thống ")}
+              <strong className="text-slate-900 dark:text-white">
+                {pick("not responsible", "không chịu trách nhiệm")}
+              </strong>
+              {pick(
+                " for resolving, refunding, or refilling the difference. Please avoid placing duplicate orders for the best results.",
+                " giải quyết, hoàn tiền hoặc bù số lượng. Vui lòng tránh đặt đơn trùng lặp để đảm bảo hiệu quả tốt nhất."
+              )}
             </p>
           </div>
 
@@ -1751,13 +2137,20 @@ export function NewOrderClient({
           <div className="space-y-2">
             <h4 className="flex items-center gap-2 text-[14.5px] font-bold text-slate-900 dark:text-white">
               <Info className="size-4 shrink-0 text-blue-500" />
-              Đơn đặt sai thông tin
+              {pick("Incorrectly Configured Orders", "Đơn đặt sai thông tin")}
             </h4>
             <p>
-              Đơn đặt sai link, sai ID, sai thông số cấu hình hoặc tự ý chỉnh sửa trong khi hệ thống
-              đang chạy sẽ{" "}
-              <strong className="text-slate-900 dark:text-white">không được hoàn tiền</strong> vì
-              lỗi xuất phát từ phía người dùng. Vui lòng kiểm tra kỹ trước khi xác nhận đặt đơn.
+              {pick(
+                "Orders placed with a wrong link, wrong ID, invalid settings, or modified while running are ",
+                "Đơn đặt sai link, sai ID, sai thông số cấu hình hoặc tự ý chỉnh sửa trong khi hệ thống đang chạy sẽ "
+              )}
+              <strong className="text-slate-900 dark:text-white">
+                {pick("non-refundable", "không được hoàn tiền")}
+              </strong>
+              {pick(
+                " due to user input errors. Please double-check carefully before confirming your order.",
+                " vì lỗi xuất phát từ phía người dùng. Vui lòng kiểm tra kỹ trước khi xác nhận đặt đơn."
+              )}
             </p>
           </div>
 
@@ -1765,35 +2158,42 @@ export function NewOrderClient({
           <div className="space-y-2.5">
             <h4 className="flex items-center gap-2 text-[14.5px] font-bold text-slate-900 dark:text-white">
               <Headphones className="size-4 shrink-0 text-emerald-500" />
-              Hỗ trợ khi có lỗi phát sinh
+              {pick("Support When Issues Occur", "Hỗ trợ khi có lỗi phát sinh")}
             </h4>
             <p>
-              Nếu có lỗi phát sinh từ hệ thống, chúng tôi sẽ kiểm tra và hỗ trợ xử lý. Vui lòng cung
-              cấp đầy đủ:
+              {pick(
+                "If a system issue occurs, we will investigate and assist you. Please provide:",
+                "Nếu có lỗi phát sinh từ hệ thống, chúng tôi sẽ kiểm tra và hỗ trợ xử lý. Vui lòng cung cấp đầy đủ:"
+              )}
             </p>
             <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
               <div className="flex items-start gap-2.5">
                 <span className="mt-0.5 flex size-5.5 shrink-0 items-center justify-center rounded-full bg-blue-50 text-blue-500 dark:bg-blue-500/15 dark:text-blue-400">
                   <Info className="size-3.5" />
                 </span>
-                <span>Link đơn hàng.</span>
+                <span>{pick("Order link.", "Link đơn hàng.")}</span>
               </div>
               <div className="flex items-start gap-2.5">
                 <span className="mt-0.5 flex size-5.5 shrink-0 items-center justify-center rounded-full bg-blue-50 text-blue-500 dark:bg-blue-500/15 dark:text-blue-400">
                   <Info className="size-3.5" />
                 </span>
-                <span>Bằng chứng lỗi (ảnh chụp màn hình, video nếu có).</span>
+                <span>
+                  {pick(
+                    "Proof of issue (screenshot or video if available).",
+                    "Bằng chứng lỗi (ảnh chụp màn hình, video nếu có)."
+                  )}
+                </span>
               </div>
               <div className="flex items-start gap-2.5">
                 <span className="mt-0.5 flex size-5.5 shrink-0 items-center justify-center rounded-full bg-blue-50 text-blue-500 dark:bg-blue-500/15 dark:text-blue-400">
                   <Info className="size-3.5" />
                 </span>
-                <span>Thời gian bắt đầu chạy.</span>
+                <span>{pick("Order start time.", "Thời gian bắt đầu chạy.")}</span>
               </div>
             </div>
 
             <div className="pt-1 font-bold text-slate-900 dark:text-white">
-              Kênh hỗ trợ chính thức:
+              {pick("Official Support Channels:", "Kênh hỗ trợ chính thức:")}
             </div>
             <div className="space-y-2">
               <div className="flex items-center gap-2.5">
@@ -1801,8 +2201,14 @@ export function NewOrderClient({
                   <MessageCircle className="size-3.5" />
                 </span>
                 <span>
-                  Nhấn nút <strong className="text-slate-900 dark:text-white">Hỗ trợ</strong> ở góc
-                  phải màn hình để gửi yêu cầu nhanh.
+                  {pick("Click the ", "Nhấn nút ")}
+                  <strong className="text-slate-900 dark:text-white">
+                    {pick("Support", "Hỗ trợ")}
+                  </strong>
+                  {pick(
+                    " button in the bottom-right corner to send a quick request.",
+                    " ở góc phải màn hình để gửi yêu cầu nhanh."
+                  )}
                 </span>
               </div>
               <div className="flex items-center gap-2.5">
@@ -1810,22 +2216,27 @@ export function NewOrderClient({
                   <PhoneCall className="size-3.5" />
                 </span>
                 <span>
-                  Truy cập mục{" "}
+                  {pick("Visit ", "Truy cập mục ")}
                   <Link
                     href="/tickets"
                     onClick={() => setNoticeModalOpen(false)}
                     className="font-bold text-slate-900 underline-offset-2 hover:text-blue-600 hover:underline dark:text-white dark:hover:text-blue-400"
                   >
-                    Liên hệ hỗ trợ
-                  </Link>{" "}
-                  để nhận sự trợ giúp từ đội ngũ admin.
+                    {pick("Contact Support", "Liên hệ hỗ trợ")}
+                  </Link>
+                  {pick(
+                    " to get assistance from our admin team.",
+                    " để nhận sự trợ giúp từ đội ngũ admin."
+                  )}
                 </span>
               </div>
             </div>
 
             <p className="pt-1 text-[12px] text-slate-400 dark:text-slate-500">
-              Việc tuân thủ đúng quy định sẽ giúp hệ thống hoạt động ổn định, an toàn và hiệu quả
-              cho tất cả người dùng.
+              {pick(
+                "Following these guidelines helps keep the platform stable, safe, and effective for all users.",
+                "Việc tuân thủ đúng quy định sẽ giúp hệ thống hoạt động ổn định, an toàn và hiệu quả cho tất cả người dùng."
+              )}
             </p>
           </div>
         </div>

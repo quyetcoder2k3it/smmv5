@@ -5,6 +5,7 @@ import { Modal, Spin } from "antd"
 import { ChevronLeft, ChevronRight, Filter, Inbox, List, Pencil, Plus, Trash2 } from "lucide-react"
 import { AdminLayout } from "@/components/admin/admin-layout"
 import { useConfirmModal, useNotify } from "@/components/providers/antd-provider"
+import { useCurrency } from "@/components/providers/currency-provider"
 import { laravelApiFetch } from "@/lib/api-client"
 
 interface MilestoneRow {
@@ -59,6 +60,12 @@ async function parse<T>(res: Response, fallback: string): Promise<T> {
 export default function AdminDepositMilestonesPage() {
   const messageApi = useNotify()
   const confirmModal = useConfirmModal()
+  const { currencies } = useCurrency()
+
+  const usdRate = React.useMemo(() => {
+    const usd = currencies.find((c) => c.code.toUpperCase() === "USD")
+    return usd && Number(usd.rate) > 0 ? Number(usd.rate) : 25000
+  }, [currencies])
 
   const [milestones, setMilestones] = React.useState<MilestoneRow[]>([])
   const [pagination, setPagination] = React.useState<Pagination | null>(null)
@@ -73,6 +80,7 @@ export default function AdminDepositMilestonesPage() {
   const [formOpen, setFormOpen] = React.useState(false)
   const [editing, setEditing] = React.useState<MilestoneRow | null>(null)
   const [form, setForm] = React.useState<FormState>(EMPTY)
+  const [inputUnit, setInputUnit] = React.useState<"USD" | "VND">("USD")
   const [saving, setSaving] = React.useState(false)
 
   React.useEffect(() => {
@@ -110,13 +118,16 @@ export default function AdminDepositMilestonesPage() {
   function openCreate() {
     setEditing(null)
     setForm(EMPTY)
+    setInputUnit("USD")
     setFormOpen(true)
   }
 
   function openEdit(m: MilestoneRow) {
     setEditing(m)
+    const usdVal = m.min_amount / usdRate
+    setInputUnit("USD")
     setForm({
-      min_amount: String(m.min_amount),
+      min_amount: String(Number(usdVal.toFixed(2))),
       bonus_percent: String(m.bonus_percent),
       duration_days: m.duration_days !== null ? String(m.duration_days) : "",
       is_active: m.is_active,
@@ -124,12 +135,27 @@ export default function AdminDepositMilestonesPage() {
     setFormOpen(true)
   }
 
+  function switchInputUnit(next: "USD" | "VND") {
+    if (next === inputUnit) return
+    const cur = Number(form.min_amount)
+    if (form.min_amount.trim() !== "" && Number.isFinite(cur) && cur >= 0) {
+      const converted =
+        next === "USD"
+          ? String(Number((cur / usdRate).toFixed(2)))
+          : String(Math.round(cur * usdRate))
+      setForm((prev) => ({ ...prev, min_amount: converted }))
+    }
+    setInputUnit(next)
+  }
+
   async function submit(e: React.FormEvent) {
     e.preventDefault()
     setSaving(true)
     try {
+      const rawVal = Number(form.min_amount)
+      const minAmountVnd = inputUnit === "USD" ? Math.round(rawVal * usdRate) : Math.round(rawVal)
       const payload = {
-        min_amount: Number(form.min_amount),
+        min_amount: minAmountVnd,
         bonus_percent: Number(form.bonus_percent),
         duration_days: form.duration_days.trim() === "" ? null : Number(form.duration_days),
         is_active: form.is_active,
@@ -263,8 +289,13 @@ export default function AdminDepositMilestonesPage() {
                 ) : (
                   milestones.map((m) => (
                     <tr key={m.id} className="hover:bg-[#F8FAFC] dark:hover:bg-white/[0.02]">
-                      <td className="px-4 py-3 font-semibold text-[#1D2630] dark:text-white">
-                        {nf.format(m.min_amount)} VND
+                      <td className="px-4 py-3">
+                        <div className="font-mono font-bold text-[#1D2630] dark:text-white">
+                          ${(m.min_amount / usdRate).toLocaleString("en-US", { minimumFractionDigits: 0, maximumFractionDigits: 2 })} USD
+                        </div>
+                        <div className="text-[11.5px] text-[#5B6B79] dark:text-[#8996A4]">
+                          {nf.format(m.min_amount)} VND
+                        </div>
                       </td>
                       <td className="px-4 py-3">
                         <span className="rounded-md bg-[#2CA87F]/15 px-2 py-0.5 text-[11.5px] font-semibold text-[#21976C]">
@@ -360,23 +391,61 @@ export default function AdminDepositMilestonesPage() {
       >
         <form onSubmit={submit} className="grid gap-3">
           <div>
-            <label className={LABEL}>
-              Nạp tối thiểu <span className="text-[#EF4444]">*</span>
-            </label>
+            <div className="mb-1.5 flex items-center justify-between gap-2">
+              <label className="text-[12.5px] font-semibold text-[#1D2630] dark:text-white">
+                Nạp tối thiểu <span className="text-[#EF4444]">*</span>
+              </label>
+              <div className="inline-flex rounded-lg border border-[#DBE0E5] p-0.5 text-[11px] font-bold dark:border-[#3E4853]">
+                <button
+                  type="button"
+                  onClick={() => switchInputUnit("USD")}
+                  className={`rounded-md px-2.5 py-0.5 transition ${
+                    inputUnit === "USD"
+                      ? "bg-[#4680FF] text-white"
+                      : "text-[#5B6B79] hover:text-[#1D2630] dark:text-[#8996A4] dark:hover:text-white"
+                  }`}
+                >
+                  USD ($)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => switchInputUnit("VND")}
+                  className={`rounded-md px-2.5 py-0.5 transition ${
+                    inputUnit === "VND"
+                      ? "bg-[#4680FF] text-white"
+                      : "text-[#5B6B79] hover:text-[#1D2630] dark:text-[#8996A4] dark:hover:text-white"
+                  }`}
+                >
+                  VND
+                </button>
+              </div>
+            </div>
             <div className="flex items-center gap-2">
               <input
                 type="number"
                 min={0}
-                step={1}
+                step={inputUnit === "USD" ? "0.01" : 1}
                 required
                 className={FIELD}
-                placeholder="Nhập số tiền nạp tối thiểu"
+                placeholder={
+                  inputUnit === "USD"
+                    ? "Nhập số tiền USD (VD: 10)"
+                    : "Nhập số tiền nạp tối thiểu (VND)"
+                }
                 value={form.min_amount}
                 onChange={(e) => setForm({ ...form, min_amount: e.target.value })}
               />
-              <span className="shrink-0 text-[12.5px] font-semibold text-[#5B6B79]">VND</span>
+              <span className="shrink-0 font-mono text-[12.5px] font-bold text-[#4680FF]">
+                {inputUnit === "USD" ? "USD" : "VND"}
+              </span>
             </div>
-            <span className={HINT}>Số tiền nạp tối thiểu để được nhận khuyến mãi</span>
+            <span className={HINT}>
+              {form.min_amount.trim() !== "" && Number(form.min_amount) > 0
+                ? inputUnit === "USD"
+                  ? `Quy đổi: ≈ ${nf.format(Math.round(Number(form.min_amount) * usdRate))} VND (tỷ giá 1 USD = ${nf.format(usdRate)} VND)`
+                  : `Quy đổi: ≈ $${(Number(form.min_amount) / usdRate).toFixed(2)} USD (tỷ giá 1 USD = ${nf.format(usdRate)} VND)`
+                : `Số tiền nạp tối thiểu để được nhận khuyến mãi (1 USD = ${nf.format(usdRate)} VND)`}
+            </span>
           </div>
 
           <div>

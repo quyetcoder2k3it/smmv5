@@ -2,7 +2,7 @@
 
 import * as React from "react"
 import { Modal, Spin } from "antd"
-import { Eye, EyeOff, Inbox, Landmark, LogIn, Pencil, Plus, Trash2, Upload, X } from "lucide-react"
+import { CheckCircle2, Eye, EyeOff, Inbox, Landmark, LogIn, Pencil, Plus, ShieldCheck, Smartphone, Trash2, Upload, X } from "lucide-react"
 import { AdminLayout } from "@/components/admin/admin-layout"
 import { useConfirmModal, useNotify } from "@/components/providers/antd-provider"
 import { laravelApiFetch } from "@/lib/api-client"
@@ -32,13 +32,94 @@ interface Pagination {
   total: number
 }
 
+interface DirectGatewayConfig {
+  username: string
+  password?: string
+  account_number: string
+  account_name?: string
+  has_token?: boolean
+}
+
 interface BanksResponse {
   banks?: BankRow[]
-  acb?: { username: string; password?: string; account_number: string } | null
+  acb?: DirectGatewayConfig | null
+  msb?: DirectGatewayConfig | null
+  tcb?: DirectGatewayConfig | null
   options?: BankOption[]
   pagination?: Pagination
   error?: string
 }
+
+type DirectGatewayId = "acb" | "msb" | "tcb"
+
+interface DirectBankGatewayDef {
+  id: DirectGatewayId
+  code: string
+  provider: string
+  name: string
+  shortName: string
+  logo: string
+  accent: string
+  description: string
+  usernameLabel: string
+  passwordLabel: string
+  usernamePlaceholder: string
+  accountPlaceholder: string
+  saveEndpoint: string
+  oobNotice?: string
+}
+
+const DIRECT_BANK_GATEWAYS: DirectBankGatewayDef[] = [
+  {
+    id: "acb",
+    code: "ACB",
+    provider: "acb_direct",
+    name: "ACB Direct API",
+    shortName: "ACB",
+    logo: "https://api.vietqr.io/img/ACB.png",
+    accent: "#1D4ED8",
+    description: "Kết nối trực tiếp API gốc ngân hàng Á Châu (ACB), tự động kiểm tra lịch sử giao dịch & cộng tiền 24/7.",
+    usernameLabel: "Tài khoản đăng nhập ACB",
+    passwordLabel: "Mật khẩu ACB",
+    usernamePlaceholder: "Tên đăng nhập ACB App",
+    accountPlaceholder: "Ví dụ: 18710021",
+    saveEndpoint: "/admin/banks/acb-save",
+  },
+  {
+    id: "msb",
+    code: "MSB",
+    provider: "msb_direct",
+    name: "MSB Direct API",
+    shortName: "MSB",
+    logo: "https://api.vietqr.io/img/MSB.png",
+    accent: "#F97316",
+    description: "Kết nối trực tiếp API gốc Ngân hàng Hàng Hải (MSB) qua Keycloak OIDC, tự động refresh token & đối soát giao dịch 24/7.",
+    usernameLabel: "Tài khoản đăng nhập MSB",
+    passwordLabel: "Mật khẩu MSB",
+    usernamePlaceholder: "Tên đăng nhập MSB mBank",
+    accountPlaceholder: "Số tài khoản MSB",
+    saveEndpoint: "/admin/banks/msb-save",
+    oobNotice: "Sau khi bấm Đăng nhập & Lưu, vui lòng mở ứng dụng MSB mBank trên điện thoại để phê duyệt thông báo đăng nhập (chờ tối đa 120 giây).",
+  },
+  {
+    id: "tcb",
+    code: "TCB",
+    provider: "tcb_direct",
+    name: "Techcombank Direct API",
+    shortName: "Techcombank",
+    logo: "https://api.vietqr.io/img/TCB.png",
+    accent: "#DC2626",
+    description: "Kết nối trực tiếp API gốc Techcombank Mobile, tự động duy trì phiên đăng nhập & đối soát giao dịch 24/7.",
+    usernameLabel: "Tài khoản đăng nhập Techcombank",
+    passwordLabel: "Mật khẩu Techcombank",
+    usernamePlaceholder: "Số điện thoại / Username Techcombank",
+    accountPlaceholder: "Số tài khoản Techcombank",
+    saveEndpoint: "/admin/banks/tcb-save",
+    oobNotice: "Sau khi bấm Đăng nhập & Lưu, vui lòng mở ứng dụng Techcombank Mobile trên điện thoại để xác nhận đăng nhập (chờ tối đa 60 giây).",
+  },
+]
+
+const DIRECT_PROVIDERS = new Set(["acb_direct", "msb_direct", "tcb_direct"])
 
 interface FormState {
   name: string
@@ -73,15 +154,38 @@ export default function AdminBanksPage() {
   const confirmModal = useConfirmModal()
   const [banks, setBanks] = React.useState<BankRow[]>([])
   const [options, setOptions] = React.useState<BankOption[]>([])
-  const [acb, setAcb] = React.useState<{ username: string; password?: string; account_number: string } | null>(null)
-  const [showAcbPassword, setShowAcbPassword] = React.useState(false)
+  const [directConfigs, setDirectConfigs] = React.useState<Record<DirectGatewayId, DirectGatewayConfig | null>>({
+    acb: null,
+    msb: null,
+    tcb: null,
+  })
+  const [showGatewayPassword, setShowGatewayPassword] = React.useState<Record<DirectGatewayId, boolean>>({
+    acb: false,
+    msb: false,
+    tcb: false,
+  })
   const [pagination, setPagination] = React.useState<Pagination | null>(null)
   const [page, setPage] = React.useState(1)
   const [loading, setLoading] = React.useState(true)
   const [version, setVersion] = React.useState(0)
 
-  const [acbForm, setAcbForm] = React.useState({ username: "", password: "", account_number: "" })
-  const [acbSaving, setAcbSaving] = React.useState(false)
+  const [gatewayForms, setGatewayForms] = React.useState<
+    Record<DirectGatewayId, { username: string; password: string; account_number: string }>
+  >({
+    acb: { username: "", password: "", account_number: "" },
+    msb: { username: "", password: "", account_number: "" },
+    tcb: { username: "", password: "", account_number: "" },
+  })
+  const [gatewaySaving, setGatewaySaving] = React.useState<DirectGatewayId | null>(null)
+  const [activeGatewayId, setActiveGatewayId] = React.useState<DirectGatewayId>("acb")
+  const activeGateway = React.useMemo(
+    () => DIRECT_BANK_GATEWAYS.find((g) => g.id === activeGatewayId) || DIRECT_BANK_GATEWAYS[0],
+    [activeGatewayId]
+  )
+  const connectedCount = React.useMemo(
+    () => (["acb", "msb", "tcb"] as DirectGatewayId[]).filter((id) => Boolean(directConfigs[id])).length,
+    [directConfigs]
+  )
 
   const [formOpen, setFormOpen] = React.useState(false)
   const [editing, setEditing] = React.useState<BankRow | null>(null)
@@ -98,12 +202,28 @@ export default function AdminBanksPage() {
         if (!active) return
         setBanks(data.banks || [])
         setOptions(data.options || [])
-        setAcb(data.acb || null)
+        setDirectConfigs({
+          acb: data.acb || null,
+          msb: data.msb || null,
+          tcb: data.tcb || null,
+        })
         setPagination(data.pagination || null)
-        setAcbForm((f) => ({
-          username: f.username || data.acb?.username || "",
-          password: f.password || data.acb?.password || "",
-          account_number: f.account_number || data.acb?.account_number || "",
+        setGatewayForms((prev) => ({
+          acb: {
+            username: prev.acb.username || data.acb?.username || "",
+            password: prev.acb.password || data.acb?.password || "",
+            account_number: prev.acb.account_number || data.acb?.account_number || "",
+          },
+          msb: {
+            username: prev.msb.username || data.msb?.username || "",
+            password: prev.msb.password || data.msb?.password || "",
+            account_number: prev.msb.account_number || data.msb?.account_number || "",
+          },
+          tcb: {
+            username: prev.tcb.username || data.tcb?.username || "",
+            password: prev.tcb.password || data.tcb?.password || "",
+            account_number: prev.tcb.account_number || data.tcb?.account_number || "",
+          },
         }))
       })
       .catch((e: unknown) => {
@@ -117,19 +237,22 @@ export default function AdminBanksPage() {
 
   const refresh = () => setVersion((v) => v + 1)
 
-  async function saveAcb(e: React.FormEvent) {
+  async function saveDirectGateway(e: React.FormEvent, gw: DirectBankGatewayDef) {
     e.preventDefault()
-    setAcbSaving(true)
+    setGatewaySaving(gw.id)
     try {
-      const res = await laravelApiFetch("/admin/banks/acb-save", { method: "POST", body: JSON.stringify(acbForm) })
-      const data = await parse<{ status?: string; message?: string }>(res, "Không thể lưu cấu hình ACB.")
+      const res = await laravelApiFetch(gw.saveEndpoint, {
+        method: "POST",
+        body: JSON.stringify(gatewayForms[gw.id]),
+      })
+      const data = await parse<{ status?: string; message?: string }>(res, `Không thể lưu cấu hình ${gw.shortName}.`)
       if (data.status === "warning") messageApi.warning(data.message || "Đã lưu cấu hình.")
-      else messageApi.success(data.message || "Đăng nhập ACB thành công!")
+      else messageApi.success(data.message || `Đăng nhập ${gw.shortName} thành công!`)
       refresh()
     } catch (err) {
-      messageApi.error(err instanceof Error ? err.message : "Không thể lưu cấu hình ACB.")
+      messageApi.error(err instanceof Error ? err.message : `Không thể lưu cấu hình ${gw.shortName}.`)
     } finally {
-      setAcbSaving(false)
+      setGatewaySaving(null)
     }
   }
 
@@ -151,7 +274,7 @@ export default function AdminBanksPage() {
         bank_option: `${b.api_provider || "coderent"}|${b.code}`,
         account_number: b.account_number || "",
         account_name: b.account_name || "",
-        api_token: b.api_provider === "acb_direct" ? "" : b.api_token || "",
+        api_token: DIRECT_PROVIDERS.has(b.api_provider || "") ? "" : b.api_token || "",
         is_active: b.is_active,
       })
       setIconFile(null)
@@ -161,7 +284,7 @@ export default function AdminBanksPage() {
     }
   }
 
-  const isAcbEdit = editing?.api_provider === "acb_direct"
+  const isDirectEdit = DIRECT_PROVIDERS.has(editing?.api_provider || "")
   const [localPreview, setLocalPreview] = React.useState<string | null>(null)
   React.useEffect(() => {
     if (!iconFile) {
@@ -179,10 +302,10 @@ export default function AdminBanksPage() {
     e.preventDefault()
     const fd = new FormData()
     fd.append("name", form.name)
-    fd.append("bank_option", isAcbEdit ? "acb_direct|ACB" : form.bank_option)
+    fd.append("bank_option", isDirectEdit && editing ? `${editing.api_provider}|${editing.code}` : form.bank_option)
     fd.append("account_number", form.account_number)
     fd.append("account_name", form.account_name)
-    if (!isAcbEdit || form.api_token) fd.append("api_token", form.api_token)
+    if (!isDirectEdit || form.api_token) fd.append("api_token", form.api_token)
     if (iconFile) fd.append("icon", iconFile)
     if (form.is_active) fd.append("is_active", "1")
 
@@ -241,48 +364,198 @@ export default function AdminBanksPage() {
         </button>
       </div>
 
-      <section className="mb-4 overflow-hidden rounded-2xl border border-[#DBE0E5] bg-white dark:border-[#3E4853] dark:bg-[#1D2630]">
-        <div className="flex items-center gap-2 border-b border-[#DBE0E5]/70 bg-[#F8FAFC] px-4 py-3.5 dark:border-[#3E4853] dark:bg-[#131920]">
-          <LogIn className="size-5 text-[#4680FF]" />
-          <h2 className="text-sm font-bold text-[#1D2630] dark:text-white">Cấu hình ACB Direct API (Auto Bank)</h2>
-        </div>
-        <form onSubmit={saveAcb} className="grid gap-3 p-4 md:grid-cols-4">
-          <div>
-            <label className={LABEL}>Tài khoản đăng nhập ACB</label>
-            <input className={FIELD} required placeholder="Tên đăng nhập ACB app" value={acbForm.username} onChange={(e) => setAcbForm({ ...acbForm, username: e.target.value })} />
-          </div>
-          <div>
-            <label className={LABEL}>Mật khẩu ACB</label>
-            <div className="relative">
-              <input
-                type={showAcbPassword ? "text" : "password"}
-                className={`${FIELD} pr-10`}
-                required
-                placeholder="Nhập mật khẩu"
-                value={acbForm.password}
-                onChange={(e) => setAcbForm({ ...acbForm, password: e.target.value })}
-              />
-              <button
-                type="button"
-                onClick={() => setShowAcbPassword((v) => !v)}
-                title={showAcbPassword ? "Ẩn mật khẩu" : "Hiện mật khẩu"}
-                className="absolute right-3 top-3 text-[#8996A4] hover:text-[#4680FF]"
-              >
-                {showAcbPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
-              </button>
+      {/* Multi-Bank Direct API Hub (Auto Bank) */}
+      <section className="mb-5 overflow-hidden rounded-2xl border border-[#DBE0E5] bg-white shadow-2xs dark:border-[#3E4853] dark:bg-[#1D2630]">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#DBE0E5]/70 bg-[#F8FAFC] px-5 py-3.5 dark:border-[#3E4853] dark:bg-[#131920]">
+          <div className="flex items-center gap-2.5">
+            <span className="flex size-8 items-center justify-center rounded-xl bg-[#4680FF]/12 text-[#4680FF]">
+              <ShieldCheck className="size-4.5" />
+            </span>
+            <div>
+              <h2 className="text-[14px] font-bold text-[#1D2630] dark:text-white">
+                Cổng Ngân Hàng API Gốc (Direct Auto Bank)
+              </h2>
+              <p className="text-[11.5px] text-[#5B6B79] dark:text-[#8996A4]">
+                Chọn ngân hàng bên dưới để cấu hình kết nối API trực tiếp không qua trung gian
+              </p>
             </div>
           </div>
-          <div>
-            <label className={LABEL}>Số tài khoản nhận tiền</label>
-            <input className={FIELD} required placeholder="Ví dụ: 123456" value={acbForm.account_number} onChange={(e) => setAcbForm({ ...acbForm, account_number: e.target.value })} />
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/10 px-3 py-1 text-[11.5px] font-semibold text-emerald-600 dark:text-emerald-400">
+            <CheckCircle2 className="size-3.5" />
+            {connectedCount} cổng đang kết nối
+          </span>
+        </div>
+
+        {/* Gateway Selector Grid */}
+        <div className="grid grid-cols-1 gap-3 border-b border-[#DBE0E5]/70 p-4 sm:grid-cols-3 dark:border-[#3E4853]">
+          {DIRECT_BANK_GATEWAYS.map((gw) => {
+            const isSelected = gw.id === activeGateway.id
+            const cfg = directConfigs[gw.id]
+            const isConnected = Boolean(cfg)
+            return (
+              <button
+                key={gw.id}
+                type="button"
+                onClick={() => setActiveGatewayId(gw.id)}
+                className={`relative flex flex-col items-center gap-2 rounded-xl border p-3 text-center transition ${
+                  isSelected
+                    ? "border-[#4680FF] bg-[#4680FF]/[0.06] ring-2 ring-[#4680FF]/15 dark:border-[#4680FF] dark:bg-[#4680FF]/10"
+                    : "border-[#DBE0E5] bg-white hover:border-[#4680FF]/50 dark:border-[#3E4853] dark:bg-[#131920]/70 dark:hover:border-[#4680FF]/50"
+                }`}
+              >
+                <div className="flex h-9 w-full items-center justify-center rounded-lg bg-white px-2 py-1 shadow-2xs ring-1 ring-black/5">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={gw.logo}
+                    alt={gw.shortName}
+                    className="h-6 max-w-[78px] object-contain"
+                  />
+                </div>
+                <div className="text-[12.5px] font-bold text-[#1D2630] dark:text-white">
+                  {gw.shortName}
+                </div>
+                {isConnected ? (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold text-emerald-600 dark:text-emerald-400">
+                    <CheckCircle2 className="size-2.5" /> Đã kết nối
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-[#4680FF]/15 px-2 py-0.5 text-[10px] font-bold text-[#4680FF]">
+                    Sẵn sàng
+                  </span>
+                )}
+              </button>
+            )
+          })}
+        </div>
+
+        {/* Active Gateway Config Area */}
+        <div className="p-5">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-3">
+              <div className="flex h-10 w-16 items-center justify-center rounded-xl bg-white p-1.5 shadow-2xs ring-1 ring-black/10">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={activeGateway.logo}
+                  alt={activeGateway.shortName}
+                  className="h-7 max-w-[54px] object-contain"
+                />
+              </div>
+              <div>
+                <div className="flex items-center gap-2">
+                  <h3 className="text-[14px] font-bold text-[#1D2630] dark:text-white">
+                    {activeGateway.name}
+                  </h3>
+                  <span
+                    className="rounded-md px-2 py-0.5 font-mono text-[10.5px] font-bold text-white"
+                    style={{ backgroundColor: activeGateway.accent }}
+                  >
+                    {activeGateway.code}
+                  </span>
+                </div>
+                <p className="mt-0.5 text-[12px] text-[#5B6B79] dark:text-[#8996A4]">
+                  {activeGateway.description}
+                </p>
+              </div>
+            </div>
           </div>
-          <div className="flex items-end">
-            <button type="submit" disabled={acbSaving} className="inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-xl bg-[#4680FF] text-[13px] font-semibold text-white disabled:opacity-60">
-              <LogIn className="size-4" /> {acbSaving ? "Đang đăng nhập..." : "Đăng nhập"}
-            </button>
-          </div>
-          {acb && <p className="text-[11.5px] text-[#8996A4] md:col-span-4">Đã có cấu hình ACB. Chỉnh sửa rồi bấm Đăng nhập để cập nhật.</p>}
-        </form>
+
+          {activeGateway.oobNotice && (
+            <div className="mb-4 flex items-start gap-2.5 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3.5 py-2.5 text-[12px] text-amber-700 dark:text-amber-300">
+              <Smartphone className="mt-0.5 size-4 shrink-0" />
+              <span>{activeGateway.oobNotice}</span>
+            </div>
+          )}
+
+          <form onSubmit={(e) => saveDirectGateway(e, activeGateway)} className="grid gap-3 md:grid-cols-4">
+            <div>
+              <label className={LABEL}>{activeGateway.usernameLabel}</label>
+              <input
+                className={FIELD}
+                required
+                placeholder={activeGateway.usernamePlaceholder}
+                value={gatewayForms[activeGateway.id].username}
+                onChange={(e) =>
+                  setGatewayForms((prev) => ({
+                    ...prev,
+                    [activeGateway.id]: { ...prev[activeGateway.id], username: e.target.value },
+                  }))
+                }
+              />
+            </div>
+            <div>
+              <label className={LABEL}>{activeGateway.passwordLabel}</label>
+              <div className="relative">
+                <input
+                  type={showGatewayPassword[activeGateway.id] ? "text" : "password"}
+                  className={`${FIELD} pr-10`}
+                  required
+                  placeholder="Nhập mật khẩu"
+                  value={gatewayForms[activeGateway.id].password}
+                  onChange={(e) =>
+                    setGatewayForms((prev) => ({
+                      ...prev,
+                      [activeGateway.id]: { ...prev[activeGateway.id], password: e.target.value },
+                    }))
+                  }
+                />
+                <button
+                  type="button"
+                  onClick={() =>
+                    setShowGatewayPassword((prev) => ({
+                      ...prev,
+                      [activeGateway.id]: !prev[activeGateway.id],
+                    }))
+                  }
+                  title={showGatewayPassword[activeGateway.id] ? "Ẩn mật khẩu" : "Hiện mật khẩu"}
+                  className="absolute right-3 top-3 text-[#8996A4] hover:text-[#4680FF]"
+                >
+                  {showGatewayPassword[activeGateway.id] ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+                </button>
+              </div>
+            </div>
+            <div>
+              <label className={LABEL}>Số tài khoản nhận tiền</label>
+              <input
+                className={FIELD}
+                required
+                placeholder={activeGateway.accountPlaceholder}
+                value={gatewayForms[activeGateway.id].account_number}
+                onChange={(e) =>
+                  setGatewayForms((prev) => ({
+                    ...prev,
+                    [activeGateway.id]: { ...prev[activeGateway.id], account_number: e.target.value },
+                  }))
+                }
+              />
+            </div>
+            <div className="flex items-end">
+              <button
+                type="submit"
+                disabled={gatewaySaving === activeGateway.id}
+                className="inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-xl bg-[#4680FF] text-[13px] font-semibold text-white transition hover:bg-[#376DFF] disabled:opacity-60"
+              >
+                <LogIn className="size-4" />{" "}
+                {gatewaySaving === activeGateway.id
+                  ? activeGateway.oobNotice
+                    ? "Đang chờ xác nhận App..."
+                    : "Đang đăng nhập..."
+                  : "Đăng nhập & Lưu"}
+              </button>
+            </div>
+            {directConfigs[activeGateway.id] && (
+              <div className="flex items-center gap-1.5 text-[12px] text-emerald-600 md:col-span-4 dark:text-emerald-400">
+                <CheckCircle2 className="size-3.5 shrink-0" />
+                <span>
+                  Đã kết nối cấu hình {activeGateway.shortName} ({directConfigs[activeGateway.id]?.account_number}
+                  {directConfigs[activeGateway.id]?.account_name
+                    ? ` — ${directConfigs[activeGateway.id]?.account_name}`
+                    : ""}
+                  ). Chỉnh sửa thông tin rồi bấm <strong>Đăng nhập &amp; Lưu</strong> để cập nhật.
+                </span>
+              </div>
+            )}
+          </form>
+        </div>
       </section>
 
       <section className="overflow-hidden rounded-2xl border border-[#DBE0E5] bg-white dark:border-[#3E4853] dark:bg-[#1D2630]">
@@ -369,7 +642,7 @@ export default function AdminBanksPage() {
             <label className={LABEL}>Tên ngân hàng <span className="text-[#EF4444]">*</span></label>
             <input className={FIELD} required placeholder="Ví dụ: TP Bank" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
           </div>
-          {!isAcbEdit && (
+          {!isDirectEdit && (
             <div>
               <label className={LABEL}>Ngân hàng (API) <span className="text-[#EF4444]">*</span></label>
               <div className="flex items-center gap-2">
@@ -378,7 +651,7 @@ export default function AdminBanksPage() {
                   <img src={selectedOption.icon_url} alt="" className="size-8 rounded object-contain" onError={(e) => { e.currentTarget.style.display = "none" }} />
                 )}
                 <select className={FIELD} required value={form.bank_option} onChange={(e) => setForm({ ...form, bank_option: e.target.value })}>
-                  <option value="">Chọn ngân hàng (Coderent hoặc ACB Direct)</option>
+                  <option value="">Chọn ngân hàng (Coderent hoặc Direct API)</option>
                   {options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
                 </select>
               </div>
@@ -392,7 +665,7 @@ export default function AdminBanksPage() {
             <label className={LABEL}>Tên chủ tài khoản <span className="text-[#EF4444]">*</span></label>
             <input className={FIELD} required placeholder="Nhập tên chủ tài khoản" value={form.account_name} onChange={(e) => setForm({ ...form, account_name: e.target.value })} />
           </div>
-          {!isAcbEdit && form.bank_option !== "acb_direct|ACB" && (
+          {!isDirectEdit && !DIRECT_PROVIDERS.has(form.bank_option.split("|")[0] || "") && (
             <div>
               <label className={LABEL}>Token API <span className="text-[#EF4444]">*</span></label>
               <input className={FIELD} required placeholder="Nhập token API" value={form.api_token} onChange={(e) => setForm({ ...form, api_token: e.target.value })} />

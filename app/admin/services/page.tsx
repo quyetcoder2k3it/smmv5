@@ -6,10 +6,12 @@ import { Modal, Spin } from "antd"
 import {
   Ban,
   Boxes,
+  Check,
   DollarSign,
   Download,
   ExternalLink,
   Link2,
+  Lock,
   Pencil,
   Plus,
   RefreshCw,
@@ -55,6 +57,8 @@ interface ServiceRow {
   service_id: number | string | null
   custom_id: string | number | null
   name: string
+  api_service_name?: string | null
+  is_custom_name?: boolean
   type: string
   desc: string | null
   min: number
@@ -113,6 +117,49 @@ const TAG_STYLES: { id: string; solid: string; bg: string }[] = [
   { id: "pink", solid: "#ec4899", bg: "#fce7f3" },
   { id: "teal", solid: "#14b8a6", bg: "#ccfbf1" },
   { id: "orange", solid: "#f97316", bg: "#ffedd5" },
+]
+
+const PRESET_TAG_ICONS: Array<{ icon: string; label: string; keywords: string }> = [
+  { icon: "solar:fire-bold", label: "Hot / Nổi bật", keywords: "hot fire lua noi bat" },
+  { icon: "solar:bolt-bold", label: "Siêu tốc / Nhanh", keywords: "fast speed nhanh sieu toc bolt tia set" },
+  { icon: "solar:star-bold", label: "Nổi bật / Sao", keywords: "star sao noi bat vip" },
+  { icon: "solar:crown-bold", label: "VIP / Cao cấp", keywords: "vip crown vuong mien cao cap" },
+  { icon: "solar:shield-check-bold", label: "Bảo hành / An toàn", keywords: "bao hanh an toan shield safe refill" },
+  { icon: "solar:verified-check-bold", label: "Uy tín / Xác thực", keywords: "uy tin xac thuc verified check tick" },
+  { icon: "solar:rocket-bold", label: "Tăng tốc / Đẩy mạnh", keywords: "rocket ten lua tang toc nhanh" },
+  { icon: "solar:heart-bold", label: "Tim / Yêu thích", keywords: "heart tim like yeu thich" },
+  { icon: "solar:like-bold", label: "Like / Thích", keywords: "like thich ngon tay thumb" },
+  { icon: "solar:eye-bold", label: "View / Lượt xem", keywords: "eye view mat luot xem" },
+  { icon: "solar:users-group-rounded-bold", label: "Follow / Thành viên", keywords: "users follow thanh vien sub" },
+  { icon: "solar:user-plus-bold", label: "Thêm bạn / Sub", keywords: "user plus follow sub ket ban" },
+  { icon: "solar:clock-circle-bold", label: "Thời gian / 24/7", keywords: "clock thoi gian 24/7 nhanh" },
+  { icon: "solar:refresh-bold", label: "Tự động / Refill", keywords: "refresh refill bao hanh tu dong auto" },
+  { icon: "solar:gift-bold", label: "Khuyến mãi / Quà", keywords: "gift qua khuyen mai sale bonus" },
+  { icon: "solar:sale-bold", label: "Giảm giá / Rẻ", keywords: "sale giam gia re discount" },
+  { icon: "solar:medal-ribbons-star-bold", label: "Chất lượng cao", keywords: "medal chat luong cao top" },
+  { icon: "solar:cup-star-bold", label: "Top 1 / Bán chạy", keywords: "cup top ban chay best seller" },
+  { icon: "solar:diamond-bold", label: "Kim cương / Độc quyền", keywords: "diamond kim cuong vip" },
+  { icon: "solar:tag-bold", label: "Nhãn / Tag", keywords: "tag nhan gia" },
+  { icon: "solar:chat-round-dots-bold", label: "Bình luận / Comment", keywords: "comment binh luan chat" },
+  { icon: "solar:share-bold", label: "Chia sẻ / Share", keywords: "share chia se" },
+  { icon: "solar:play-bold", label: "Video / Reels", keywords: "play video reels tiktok youtube" },
+  { icon: "solar:videocamera-bold", label: "Livestream / Mắt live", keywords: "live livestream video mat" },
+  { icon: "solar:music-note-bold", label: "Nhạc / Spotify", keywords: "music nhac spotify soundcloud" },
+  { icon: "solar:bell-bold", label: "Thông báo / Sub", keywords: "bell chuong thong bao" },
+  { icon: "solar:global-bold", label: "Quốc tế / Global", keywords: "global quoc te nuoc ngoai world" },
+  { icon: "solar:lock-bold", label: "Bảo mật / Riêng tư", keywords: "lock bao mat rieng tu" },
+  { icon: "solar:cpu-bolt-bold", label: "Auto / AI", keywords: "auto ai cpu tu dong" },
+  { icon: "solar:stars-bold", label: "Mới / New", keywords: "new moi stars lap lanh" },
+  { icon: "solar:check-circle-bold", label: "Ổn định / Tốt", keywords: "check on dinh tot ok" },
+  { icon: "solar:danger-triangle-bold", label: "Lưu ý / Cảnh báo", keywords: "warning canh bao luu y" },
+  { icon: "solar:info-circle-bold", label: "Thông tin", keywords: "info thong tin" },
+  { icon: "solar:dollar-bold", label: "Giá rẻ / Tiền", keywords: "dollar gia re tien" },
+  { icon: "solar:graph-up-bold", label: "Xu hướng / Trending", keywords: "trend xu huong len top" },
+  { icon: "solar:bookmark-bold", label: "Lưu / Save", keywords: "bookmark save luu" },
+  { icon: "solar:flag-bold", label: "Việt Nam / Khu vực", keywords: "flag co viet nam vn" },
+  { icon: "solar:headphones-round-bold", label: "Hỗ trợ 24/7", keywords: "support ho tro 24/7" },
+  { icon: "solar:cart-large-2-bold", label: "Đặt nhiều / Mua", keywords: "cart mua dat don" },
+  { icon: "solar:box-bold", label: "Combo / Gói", keywords: "box combo goi" },
 ]
 
 const nf = new Intl.NumberFormat("vi-VN")
@@ -255,8 +302,20 @@ function BulkAttributesModal({
   const [style, setStyle] = React.useState("primary")
   const [styleType, setStyleType] = React.useState("solid")
   const [custom, setCustom] = React.useState("")
+  const [iconSearch, setIconSearch] = React.useState("")
   const [saving, setSaving] = React.useState(false)
   const [uploading, setUploading] = React.useState(false)
+
+  const filteredPresetIcons = React.useMemo(() => {
+    const q = iconSearch.trim().toLowerCase()
+    if (!q) return PRESET_TAG_ICONS
+    return PRESET_TAG_ICONS.filter(
+      (item) =>
+        item.label.toLowerCase().includes(q) ||
+        item.icon.toLowerCase().includes(q) ||
+        item.keywords.toLowerCase().includes(q)
+    )
+  }, [iconSearch])
 
   React.useEffect(() => {
     if (open) {
@@ -345,35 +404,88 @@ function BulkAttributesModal({
       style={tagStyleOf(t.style || "secondary", t.styleType || "solid", t.customColor || null)}
       className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-medium"
     >
-      {t.icon && t.iconType === "image" && (
+      {t.icon && t.iconType === "image" ? (
         // eslint-disable-next-line @next/next/no-img-element
         <img src={t.icon} alt="" className="size-3" />
-      )}
+      ) : t.icon ? (
+        <iconify-icon icon={t.icon} width={13} height={13} />
+      ) : null}
       {t.name || "Mẫu"}
     </span>
   )
 
   return (
-    <Modal open={open} onCancel={onClose} footer={null} width={640} destroyOnHidden title={`Thuộc tính dịch vụ (${ids.length} dịch vụ)`}>
+    <Modal open={open} onCancel={onClose} footer={null} width={680} destroyOnHidden title={`Thuộc tính dịch vụ (${ids.length} dịch vụ)`}>
       <p className="mb-3 text-[12.5px] text-[#5B6B79]">Danh sách thẻ mới sẽ thay thế toàn bộ thẻ hiện có của các dịch vụ đã chọn.</p>
       <div className="grid gap-3">
         <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Tên thẻ" className={FIELD_CLASS} />
         <div className="flex flex-wrap items-center gap-2">
-          <input
-            value={iconType === "image" ? "" : icon}
-            onChange={(e) => { setIcon(e.target.value); setIconType("iconify") }}
-            placeholder="Icon (vd: solar:star-bold)"
-            className={`${FIELD_CLASS} max-w-[240px]`}
-          />
-          <label className="inline-flex h-10 cursor-pointer items-center rounded-xl border border-[#DBE0E5] px-3 text-[12px] font-semibold">
+          <div className="relative flex flex-1 min-w-[200px] items-center">
+            {icon && iconType !== "image" && (
+              <span className="pointer-events-none absolute left-3 flex items-center text-[#4680FF]">
+                <iconify-icon icon={icon} width={16} height={16} />
+              </span>
+            )}
+            <input
+              value={iconType === "image" ? "" : icon}
+              onChange={(e) => { setIcon(e.target.value); setIconType("iconify") }}
+              placeholder="Icon (vd: solar:star-bold)"
+              className={`${FIELD_CLASS} ${icon && iconType !== "image" ? "pl-9" : ""}`}
+            />
+          </div>
+          <label className="inline-flex h-10 cursor-pointer items-center rounded-xl border border-[#DBE0E5] px-3 text-[12px] font-semibold hover:border-[#4680FF] dark:border-[#3E4853]">
             {uploading ? "Đang tải..." : "Upload ảnh"}
             <input type="file" accept="image/png,image/jpeg,image/gif" className="hidden" onChange={(e) => upload(e.target.files?.[0])} />
           </label>
-          {iconType === "image" && icon && (
-            <button type="button" onClick={() => { setIcon(""); setIconType("iconify") }} className="text-[12px] text-[#EF4444]">
-              Bỏ ảnh
+          {icon && (
+            <button type="button" onClick={() => { setIcon(""); setIconType("iconify") }} className="text-[12px] font-medium text-[#EF4444] hover:underline">
+              Bỏ icon
             </button>
           )}
+        </div>
+
+        {/* Bộ chọn Icon có sẵn (giống Laravel) */}
+        <div className="rounded-xl border border-[#DBE0E5] bg-[#F8FAFC] p-2.5 dark:border-[#3E4853] dark:bg-[#131920]">
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+            <span className="text-[11.5px] font-semibold text-[#5B6B79] dark:text-[#8996A4]">
+              Chọn nhanh Icon có sẵn ({filteredPresetIcons.length})
+            </span>
+            <input
+              type="text"
+              value={iconSearch}
+              onChange={(e) => setIconSearch(e.target.value)}
+              placeholder="Tìm icon (vd: hot, nhanh, bảo hành, vip...)"
+              className="h-7 w-52 rounded-lg border border-[#DBE0E5] bg-white px-2.5 text-[11.5px] text-[#1D2630] outline-none focus:border-[#4680FF] dark:border-[#3E4853] dark:bg-[#1B232D] dark:text-white"
+            />
+          </div>
+          <div className="grid max-h-[156px] grid-cols-8 gap-1.5 overflow-y-auto pr-1 sm:grid-cols-10">
+            {filteredPresetIcons.map((item) => {
+              const selected = iconType === "iconify" && icon === item.icon
+              return (
+                <button
+                  key={item.icon}
+                  type="button"
+                  title={`${item.label} (${item.icon})`}
+                  onClick={() => {
+                    setIcon(item.icon)
+                    setIconType("iconify")
+                  }}
+                  className={`flex h-9 items-center justify-center rounded-lg border text-[18px] transition ${
+                    selected
+                      ? "border-[#4680FF] bg-[#4680FF]/15 text-[#4680FF] ring-2 ring-[#4680FF]/30"
+                      : "border-transparent bg-white text-[#334155] hover:border-[#4680FF]/50 hover:text-[#4680FF] dark:bg-[#1B232D] dark:text-slate-200"
+                  }`}
+                >
+                  <iconify-icon icon={item.icon} width={18} height={18} />
+                </button>
+              )
+            })}
+            {filteredPresetIcons.length === 0 && (
+              <div className="col-span-full py-3 text-center text-[11.5px] text-[#8996A4]">
+                Không tìm thấy icon phù hợp. Bạn có thể nhập trực tiếp mã Iconify ở ô trên.
+              </div>
+            )}
+          </div>
         </div>
         <div className="flex flex-wrap gap-2">
           {TAG_STYLES.map((s) => (
@@ -555,6 +667,48 @@ export default function AdminServicesPage() {
 
   const refresh = () => setRefreshVersion((v) => v + 1)
 
+  const [editingNameId, setEditingNameId] = React.useState<number | null>(null)
+  const [editingNameValue, setEditingNameValue] = React.useState("")
+  const [savingRename, setSavingRename] = React.useState(false)
+
+  function startInlineRename(s: ServiceRow) {
+    setEditingNameId(s.id)
+    setEditingNameValue(s.name)
+  }
+
+  function cancelInlineRename() {
+    setEditingNameId(null)
+    setEditingNameValue("")
+  }
+
+  async function saveInlineRename(id: number) {
+    const trimmed = editingNameValue.trim()
+    if (!trimmed) {
+      messageApi.warning("Tên dịch vụ không được để trống.")
+      return
+    }
+    setSavingRename(true)
+    try {
+      const response = await laravelApiFetch(`/admin/services/${id}/rename`, {
+        method: "PATCH",
+        body: JSON.stringify({ name: trimmed }),
+      })
+      const data = (await response.json()) as { message?: string; error?: string }
+      if (!response.ok) throw new Error(data.message || data.error || "Không thể đổi tên dịch vụ.")
+      setServices((prev) =>
+        prev.map((item) =>
+          item.id === id ? { ...item, name: trimmed, is_custom_name: true } : item
+        )
+      )
+      messageApi.success(data.message || "Đã cập nhật & khóa tên dịch vụ.")
+      cancelInlineRename()
+    } catch (error) {
+      messageApi.error(error instanceof Error ? error.message : "Không thể đổi tên dịch vụ.")
+    } finally {
+      setSavingRename(false)
+    }
+  }
+
   async function call(path: string, init: RequestInit, fallback: string) {
     try {
       const response = await laravelApiFetch(path, init)
@@ -634,6 +788,31 @@ export default function AdminServicesPage() {
       )
     )
 
+  const deleteAllServices = () => {
+    const isTrash = status === "trash"
+    const catNum = Number(categoryId || 0)
+    const scopeText = catNum > 0 ? "trong danh mục đang lọc" : "trên toàn hệ thống"
+    ask(
+      isTrash ? "Xóa vĩnh viễn tất cả dịch vụ" : "Xóa tất cả dịch vụ",
+      isTrash
+        ? `Bạn có chắc chắn muốn xóa VĨNH VIỄN toàn bộ dịch vụ trong thùng rác ${scopeText}? Hành động này không thể hoàn tác.`
+        : `Bạn có chắc chắn muốn chuyển toàn bộ dịch vụ đang hoạt động ${scopeText} vào thùng rác?`,
+      isTrash ? "Xóa vĩnh viễn" : "Xóa tất cả",
+      () =>
+        call(
+          "/admin/services/delete-all",
+          {
+            method: "POST",
+            body: JSON.stringify({
+              mode: isTrash ? "permanent" : "trash",
+              category_id: catNum > 0 ? catNum : undefined,
+            }),
+          },
+          "Không thể xóa tất cả dịch vụ."
+        )
+    )
+  }
+
   const allChecked = services.length > 0 && services.every((s) => selected.includes(s.id))
   const toggleAll = () => setSelected(allChecked ? [] : services.map((s) => s.id))
   const toggleOne = (id: number) =>
@@ -679,12 +858,30 @@ export default function AdminServicesPage() {
             </button>
           )}
           {status === "trash" ? (
-            <button type="button" onClick={() => { setStatus("active"); setPage(1) }} className={OUTLINE_BTN}>
-              <Undo2 className="size-4" /> Danh sách dịch vụ
-            </button>
+            <>
+              {!isChildSite && (
+                <button
+                  type="button"
+                  onClick={deleteAllServices}
+                  className="inline-flex h-9.5 items-center gap-1.5 rounded-xl bg-[#EF4444] px-3.5 text-[12.5px] font-semibold text-white hover:bg-[#DC2626]"
+                >
+                  <Trash2 className="size-4" /> Xóa vĩnh viễn tất cả
+                </button>
+              )}
+              <button type="button" onClick={() => { setStatus("active"); setPage(1) }} className={OUTLINE_BTN}>
+                <Undo2 className="size-4" /> Danh sách dịch vụ
+              </button>
+            </>
           ) : (
             !isChildSite && (
               <>
+                <button
+                  type="button"
+                  onClick={deleteAllServices}
+                  className="inline-flex h-9.5 items-center gap-1.5 rounded-xl bg-[#EF4444] px-3.5 text-[12.5px] font-semibold text-white hover:bg-[#DC2626]"
+                >
+                  <Trash2 className="size-4" /> Xóa tất cả
+                </button>
                 <button
                   type="button"
                   onClick={() => { setStatus("trash"); setPage(1) }}
@@ -856,7 +1053,64 @@ export default function AdminServicesPage() {
                       <span>•</span>
                       <span>{s.category_name}</span>
                     </div>
-                    <h3 className="mt-1 text-[14px] font-semibold text-[#1D2630] dark:text-white">{s.name}</h3>
+                    {editingNameId === s.id ? (
+                      <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                        <input
+                          type="text"
+                          value={editingNameValue}
+                          autoFocus
+                          disabled={savingRename}
+                          onChange={(e) => setEditingNameValue(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter") {
+                              e.preventDefault()
+                              void saveInlineRename(s.id)
+                            } else if (e.key === "Escape") {
+                              cancelInlineRename()
+                            }
+                          }}
+                          className="h-8 min-w-[220px] flex-1 rounded-lg border border-[#4680FF] bg-white px-2.5 text-[13px] font-semibold text-[#1D2630] outline-none ring-2 ring-[#4680FF]/20 dark:bg-[#131920] dark:text-white"
+                        />
+                        <button
+                          type="button"
+                          disabled={savingRename}
+                          onClick={() => void saveInlineRename(s.id)}
+                          className="inline-flex h-8 items-center gap-1 rounded-lg bg-[#2CA87F] px-2.5 text-[12px] font-semibold text-white hover:bg-[#238f6b] disabled:opacity-60"
+                        >
+                          <Check className="size-3.5" /> Lưu
+                        </button>
+                        <button
+                          type="button"
+                          disabled={savingRename}
+                          onClick={cancelInlineRename}
+                          className="inline-flex h-8 items-center rounded-lg border border-[#DBE0E5] px-2 text-[12px] text-[#5B6B79] hover:bg-slate-100 dark:border-[#3E4853] dark:text-[#8996A4] dark:hover:bg-white/5"
+                        >
+                          <X className="size-3.5" />
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                        <h3 className="text-[14px] font-semibold text-[#1D2630] dark:text-white">
+                          {s.name}
+                        </h3>
+                        {s.is_custom_name && (
+                          <span
+                            title="Tên đã sửa thủ công — Cron đồng bộ sẽ không ghi đè"
+                            className="inline-flex items-center gap-0.5 rounded bg-emerald-500/12 px-1.5 py-0.5 text-[10.5px] font-semibold text-emerald-600 dark:text-emerald-400"
+                          >
+                            <Lock className="size-2.5" /> Khóa tên
+                          </span>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => startInlineRename(s)}
+                          title="Sửa tên dịch vụ nhanh (Cron không ghi đè)"
+                          className="inline-flex size-6 items-center justify-center rounded-md text-[#5B6B79] transition hover:bg-[#4680FF]/12 hover:text-[#4680FF] dark:text-[#8996A4]"
+                        >
+                          <Pencil className="size-3.5" />
+                        </button>
+                      </div>
+                    )}
                     {s.desc && (
                       <div
                         className="mt-1 line-clamp-3 text-[12px] text-[#5B6B79] dark:text-[#8996A4]"
@@ -874,10 +1128,12 @@ export default function AdminServicesPage() {
                             style={tagStyle(t)}
                             className="inline-flex items-center gap-1 rounded-md bg-[#4680FF] px-2 py-0.5 text-[11px] font-medium text-white"
                           >
-                            {t.icon && t.icon_type === "image" && (
+                            {t.icon && t.icon_type === "image" ? (
                               // eslint-disable-next-line @next/next/no-img-element
                               <img src={t.icon} alt="" className="size-3" />
-                            )}
+                            ) : t.icon ? (
+                              <iconify-icon icon={t.icon} width={13} height={13} />
+                            ) : null}
                             {t.name}
                             {!isChildSite && status === "active" && (
                               <button type="button" title="Xóa thẻ" onClick={() => removeTag(s, i)} className="ml-0.5 opacity-70 hover:opacity-100">

@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import { usePathname } from "next/navigation"
 
 export type ThemeValue = "light" | "dark" | "system"
 export type ResolvedTheme = "light" | "dark"
@@ -39,6 +40,10 @@ export function ThemeProvider({
   children: React.ReactNode
   defaultTheme?: ThemeValue
 }) {
+  const pathname = usePathname()
+  const isAdmin = Boolean(pathname?.startsWith("/admin"))
+  const storageKey = isAdmin ? "admin_theme" : "client_theme"
+
   const [theme, setThemeState] = React.useState<ThemeValue>(defaultTheme)
   const [systemTheme, setSystemTheme] = React.useState<ResolvedTheme>("light")
 
@@ -46,7 +51,8 @@ export function ThemeProvider({
     const sys = getSystemTheme()
     setSystemTheme(sys)
 
-    const saved = localStorage.getItem("theme") as ThemeValue | null
+    const saved = (localStorage.getItem(storageKey) ||
+      localStorage.getItem("theme")) as ThemeValue | null
     const initial: ThemeValue =
       saved === "light" || saved === "dark" || saved === "system" ? saved : defaultTheme
     setThemeState(initial)
@@ -56,13 +62,13 @@ export function ThemeProvider({
     const onSystemChange = (e: MediaQueryListEvent) => {
       const nextSys: ResolvedTheme = e.matches ? "dark" : "light"
       setSystemTheme(nextSys)
-      const current = (localStorage.getItem("theme") as ThemeValue | null) || defaultTheme
+      const current = (localStorage.getItem(storageKey) as ThemeValue | null) || defaultTheme
       if (current === "system") {
         applyThemeClass(nextSys)
       }
     }
     const onStorage = (e: StorageEvent) => {
-      if (e.key !== "theme") return
+      if (e.key !== storageKey) return
       const nextVal = (e.newValue as ThemeValue | null) || defaultTheme
       if (nextVal === "light" || nextVal === "dark" || nextVal === "system") {
         setThemeState(nextVal)
@@ -76,7 +82,7 @@ export function ThemeProvider({
       mq.removeEventListener("change", onSystemChange)
       window.removeEventListener("storage", onStorage)
     }
-  }, [defaultTheme])
+  }, [defaultTheme, storageKey])
 
   const resolvedTheme: ResolvedTheme = theme === "system" ? systemTheme : theme
 
@@ -85,13 +91,13 @@ export function ThemeProvider({
       setThemeState((prev) => {
         const value = typeof next === "function" ? next(prev) : next
         if (typeof window !== "undefined") {
-          localStorage.setItem("theme", value)
+          localStorage.setItem(storageKey, value)
         }
         applyThemeClass(value === "system" ? getSystemTheme() : value)
         return value
       })
     },
-    []
+    [storageKey]
   )
 
   const value = React.useMemo<ThemeContextValue>(

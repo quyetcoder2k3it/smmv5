@@ -3,13 +3,14 @@
 import * as React from "react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
-import { Modal } from "antd"
-import { AlertTriangle, BellRing, Check, ShieldCheck, Wrench, X } from "lucide-react"
+import { Button, Modal } from "antd"
+import { AlertTriangle, Bell, ShieldCheck, Wrench } from "lucide-react"
 import { Sidebar, type SidebarServiceCatalog } from "./sidebar"
 import { Header } from "./header"
 import { SupportWidget } from "./support-widget"
 import { SiteFooter } from "@/components/site-footer"
 import { useCurrency } from "@/components/providers/currency-provider"
+import { useI18n } from "@/components/providers/i18n-provider"
 import { laravelApiFetch, peekLaravelApiCache } from "@/lib/api-client"
 import { sanitizeHtml } from "@/lib/sanitize-html"
 import type { SessionUserSummary } from "@/lib/types"
@@ -24,6 +25,7 @@ export function AppLayout({
   const [sidebarCollapsed, setSidebarCollapsed] = React.useState(false)
   const [mobileMenuOpen, setMobileMenuOpen] = React.useState(false)
   const { activeCurrency } = useCurrency()
+  const { t } = useI18n()
   const pathname = usePathname()
   const normalizedPathname = pathname.replace(/\/+$/, "")
   const hasCustomNoticeModal =
@@ -263,63 +265,24 @@ export function AppLayout({
       <Modal
         open={notificationModalOpen && !hasCustomNoticeModal}
         onCancel={dismissNotificationModal}
-        footer={null}
         centered
-        closable={false}
-        width={540}
-        styles={{
-          container: {
-            padding: 0,
-            overflow: "hidden",
-            borderRadius: 24,
-            background: "transparent",
-          },
-          body: { padding: 0 },
-          mask: { backdropFilter: "blur(5px)", background: "rgba(15, 23, 42, 0.58)" },
-        }}
+        width={520}
+        title={
+          <div className="flex items-center gap-2 text-[15px] font-semibold text-slate-900 dark:text-white">
+            <Bell className="size-4 text-blue-600 dark:text-blue-400" />
+            <span>{t("header.notice_from", { siteName })}</span>
+          </div>
+        }
+        footer={
+          <Button type="primary" onClick={dismissNotificationModal}>
+            {t("common.got_it")}
+          </Button>
+        }
       >
-        <div className="overflow-hidden rounded-3xl border border-white/70 bg-white shadow-2xl dark:border-white/10 dark:bg-[#15171c]">
-          <div className="relative overflow-hidden bg-gradient-to-br from-[#3974F6] via-[#4F67E9] to-[#7157D9] px-6 pt-6 pb-7 text-white">
-            <div className="absolute -top-12 -right-10 size-36 rounded-full bg-white/10" />
-            <div className="absolute -bottom-16 -left-8 size-32 rounded-full bg-indigo-950/15" />
-            <button
-              type="button"
-              onClick={dismissNotificationModal}
-              className="absolute top-4 right-4 z-10 flex size-8 items-center justify-center rounded-full bg-white/12 text-white/80 transition hover:bg-white/20 hover:text-white"
-              aria-label="Đóng thông báo"
-            >
-              <X className="size-4" />
-            </button>
-            <div className="relative flex items-center gap-4 pr-8">
-              <span className="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-white/16 shadow-inner ring-1 ring-white/20">
-                <BellRing className="size-6" />
-              </span>
-              <div>
-                <p className="text-[11px] font-bold tracking-[0.18em] text-blue-100 uppercase">
-                  Cập nhật mới nhất
-                </p>
-                <h2 className="mt-0.5 text-[20px] font-extrabold tracking-tight">
-                  Thông báo từ {siteName}
-                </h2>
-              </div>
-            </div>
-          </div>
-
-          <div className="px-6 py-5 sm:px-7">
-            <div
-              className="prose prose-sm max-h-[50vh] max-w-none overflow-y-auto text-slate-600 prose-headings:text-slate-900 prose-a:text-blue-600 dark:text-slate-300 dark:prose-invert dark:prose-headings:text-white"
-              dangerouslySetInnerHTML={{ __html: sanitizeHtml(modalNotification) }}
-            />
-            <button
-              type="button"
-              onClick={dismissNotificationModal}
-              className="mt-6 inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#4680FF] px-5 text-[13.5px] font-bold text-white shadow-lg shadow-blue-500/20 transition hover:bg-[#376DFF] active:scale-[0.99]"
-            >
-              <Check className="size-4" />
-              Đã hiểu
-            </button>
-          </div>
-        </div>
+        <div
+          className="prose prose-sm max-h-[55vh] max-w-none overflow-y-auto py-2 text-[14px] leading-relaxed text-slate-700 prose-headings:text-slate-900 prose-a:text-blue-600 dark:prose-invert dark:text-slate-200 dark:prose-headings:text-white"
+          dangerouslySetInnerHTML={{ __html: sanitizeHtml(modalNotification) }}
+        />
       </Modal>
     </div>
   )

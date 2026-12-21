@@ -2,6 +2,7 @@
 
 import * as React from "react"
 import {
+  DEFAULT_LANGUAGE_CURRENCIES,
   DEFAULT_VND_CURRENCY,
   formatCurrencyAmount,
   setGlobalActiveCurrency,
@@ -20,7 +21,7 @@ interface CurrencyContextValue {
 }
 
 const CurrencyContext = React.createContext<CurrencyContextValue>({
-  currencies: [DEFAULT_VND_CURRENCY],
+  currencies: DEFAULT_LANGUAGE_CURRENCIES,
   activeCurrency: DEFAULT_VND_CURRENCY,
   version: 0,
   setCurrencyCode: () => {},
@@ -42,9 +43,9 @@ function serializeCurrencyConfig(cfg: ActiveCurrencyConfig): string {
 }
 
 export function CurrencyProvider({ children }: { children: React.ReactNode }) {
-  const [currencies, setCurrencies] = React.useState<ActiveCurrencyConfig[]>([
-    DEFAULT_VND_CURRENCY,
-  ])
+  const [currencies, setCurrencies] = React.useState<ActiveCurrencyConfig[]>(
+    DEFAULT_LANGUAGE_CURRENCIES
+  )
   const [activeCurrency, setActiveCurrency] =
     React.useState<ActiveCurrencyConfig>(DEFAULT_VND_CURRENCY)
   const [version, setVersion] = React.useState(0)
@@ -67,10 +68,12 @@ export function CurrencyProvider({ children }: { children: React.ReactNode }) {
       try {
         const res = await laravelApiFetch("/currencies")
         const d = (await res.json()) as { currencies?: ActiveCurrencyConfig[] }
-        const list =
-          d.currencies && d.currencies.length > 0
-            ? d.currencies
-            : [DEFAULT_VND_CURRENCY]
+        const apiList = d.currencies && d.currencies.length > 0 ? d.currencies : []
+        const seen = new Set(apiList.map((c) => c.code.toUpperCase()))
+        const list: ActiveCurrencyConfig[] = [
+          ...apiList,
+          ...DEFAULT_LANGUAGE_CURRENCIES.filter((c) => !seen.has(c.code.toUpperCase())),
+        ]
         setCurrencies(list)
 
         const savedCode =

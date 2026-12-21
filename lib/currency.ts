@@ -23,6 +23,65 @@ export const DEFAULT_VND_CURRENCY: ActiveCurrencyConfig = {
   is_default: 1,
 }
 
+export const DEFAULT_LANGUAGE_CURRENCIES: ActiveCurrencyConfig[] = [
+  DEFAULT_VND_CURRENCY,
+  {
+    name: "US Dollar",
+    code: "USD",
+    rate: 26000,
+    decimal_places: 2,
+    separator: "dot",
+    symbol_left: "$",
+    symbol_right: "",
+    status: 1,
+    is_default: 0,
+  },
+  {
+    name: "Chinese Yuan",
+    code: "CNY",
+    rate: 3600,
+    decimal_places: 2,
+    separator: "dot",
+    symbol_left: "¥",
+    symbol_right: "",
+    status: 1,
+    is_default: 0,
+  },
+  {
+    name: "Thai Baht",
+    code: "THB",
+    rate: 760,
+    decimal_places: 2,
+    separator: "dot",
+    symbol_left: "฿",
+    symbol_right: "",
+    status: 1,
+    is_default: 0,
+  },
+  {
+    name: "Indian Rupee",
+    code: "INR",
+    rate: 305,
+    decimal_places: 2,
+    separator: "dot",
+    symbol_left: "₹",
+    symbol_right: "",
+    status: 1,
+    is_default: 0,
+  },
+  {
+    name: "Saudi Riyal",
+    code: "SAR",
+    rate: 6930,
+    decimal_places: 2,
+    separator: "dot",
+    symbol_left: "",
+    symbol_right: " SAR",
+    status: 1,
+    is_default: 0,
+  },
+]
+
 let globalActiveCurrency: ActiveCurrencyConfig = DEFAULT_VND_CURRENCY
 
 export function setGlobalActiveCurrency(cfg: ActiveCurrencyConfig) {

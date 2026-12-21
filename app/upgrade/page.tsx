@@ -296,7 +296,7 @@ export default function UpgradePage() {
                           </div>
                           <div className="min-w-0">
                             <div className="text-[12.5px] font-semibold text-slate-700 dark:text-slate-200">
-                              Giá {level.display_name}
+                              {`Giá ${level.display_name}`}
                             </div>
                             <div className="text-[12px] font-bold text-slate-900 dark:text-white">
                               {level.price_note}
@@ -369,7 +369,7 @@ export default function UpgradePage() {
                           className="inline-flex h-10 w-full cursor-not-allowed items-center justify-center gap-1.5 rounded-xl bg-slate-100 px-3 text-[12.5px] font-semibold text-slate-500 dark:bg-white/[0.06] dark:text-slate-400"
                         >
                           <Lock className="size-3.5 shrink-0" />
-                          Cần nạp thêm {formatPrice(level.remaining_amount)}
+                          <span>{`Cần nạp thêm ${formatPrice(level.remaining_amount)}`}</span>
                         </button>
                       ) : level.is_current ? (
                         <div className="inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-xl bg-blue-50 text-[13px] font-bold text-blue-600 dark:bg-blue-500/15 dark:text-blue-400">
@@ -427,7 +427,7 @@ export default function UpgradePage() {
                   <thead className="border-b border-slate-100 bg-slate-50/70 text-[11.5px] font-bold tracking-wider text-slate-500 uppercase dark:border-white/[0.07] dark:bg-white/[0.02] dark:text-slate-400">
                     <tr>
                       <th className="px-5 py-3">Gói dịch vụ</th>
-                      <th className="px-4 py-3">Giá {currentLevelDisplayName}</th>
+                      <th className="px-4 py-3">{`Giá ${currentLevelDisplayName}`}</th>
                       <th className="px-4 py-3 text-center">Thời gian trung bình</th>
                       <th className="px-4 py-3 text-center">Hủy</th>
                       <th className="px-4 py-3 text-center">Bảo hành</th>
@@ -551,7 +551,7 @@ export default function UpgradePage() {
           >
             <div className="flex items-center justify-between border-b border-slate-100 px-5 py-3.5 dark:border-white/[0.08]">
               <h3 className="text-[15px] font-bold text-slate-900 dark:text-white">
-                Chi tiết dịch vụ #{detailService.custom_id || detailService.id}
+                {`Chi tiết dịch vụ #${detailService.custom_id || detailService.id}`}
               </h3>
               <button
                 type="button"
@@ -568,7 +568,7 @@ export default function UpgradePage() {
               <div className="grid grid-cols-2 gap-2.5 rounded-xl border border-slate-200/80 bg-slate-50/70 p-3.5 dark:border-white/[0.08] dark:bg-white/[0.03]">
                 <div>
                   <div className="text-[11.5px] text-slate-500 dark:text-slate-400">
-                    Giá {currentLevelDisplayName}
+                    {`Giá ${currentLevelDisplayName}`}
                   </div>
                   <div className="font-mono text-[14px] font-bold text-emerald-600 dark:text-emerald-400">
                     {formatPrice(detailService.current_price_vnd)}

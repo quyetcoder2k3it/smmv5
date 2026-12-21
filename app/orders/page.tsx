@@ -3,11 +3,11 @@
 import { laravelApiFetch } from "@/lib/api-client"
 import * as React from "react"
 import Link from "next/link"
-import { Tooltip } from "antd"
+import { Dropdown, Tooltip } from "antd"
 import { AppLayout } from "@/components/dashboard/app-layout"
 import { AppTable } from "@/components/ui/app-table"
 import { SearchableSelect } from "@/components/ui/searchable-select"
-import { useNotify } from "@/components/providers/antd-provider"
+import { useConfirmModal, useNotify } from "@/components/providers/antd-provider"
 import { Button } from "@/components/ui/button"
 import { getUploadThumbnailUrl } from "@/lib/image-optimization"
 import { formatDateTime, formatVnd } from "@/lib/types"
@@ -15,11 +15,13 @@ import { cn } from "@/lib/utils"
 import {
   AlertCircle,
   CheckCircle2,
+  ChevronDown,
   Clock,
   Copy,
   CreditCard,
   Eye,
   Info,
+  Layers,
   Link2,
   Loader2,
   MessageCircle,
@@ -105,6 +107,7 @@ const statusMap: Record<string, { label: string; cls: string }> = {
 
 export default function OrdersPage() {
   const messageApi = useNotify()
+  const modalApi = useConfirmModal()
   const [orders, setOrders] = React.useState<OrderItem[]>([])
   const [filter, setFilter] = React.useState("all")
   const [search, setSearch] = React.useState("")
@@ -117,6 +120,12 @@ export default function OrdersPage() {
   const [loading, setLoading] = React.useState(true)
   const [selectedOrder, setSelectedOrder] = React.useState<OrderItem | null>(null)
   const [selectedRowKeys, setSelectedRowKeys] = React.useState<React.Key[]>([])
+  const [bulkAction, setBulkAction] = React.useState<"cancel" | "warranty" | "reorder" | null>(null)
+
+  const selectedOrders = React.useMemo(() => {
+    const selectedIds = new Set(selectedRowKeys.map(String))
+    return orders.filter((order) => selectedIds.has(String(order.id)))
+  }, [orders, selectedRowKeys])
 
   const setNotice = React.useCallback(
     (text: string) => {
@@ -154,6 +163,133 @@ export default function OrdersPage() {
       setSelectedOrder(null)
       loadOrders()
     }
+  }
+
+  async function copySelectedValues(type: string) {
+    const values = selectedOrders
+      .map((order) => {
+        if (type === "links") return order.target_link
+        if (type === "order_ids") return order.order_code
+        if (type === "service_ids") return order.server_code.replace(/^SV/i, "")
+        return ""
+      })
+      .filter(Boolean)
+
+    if (values.length === 0) {
+      messageApi.error("Không có dữ liệu để sao chép.")
+      return
+    }
+
+    try {
+      await navigator.clipboard.writeText(values.join("\n"))
+      messageApi.success(`Đã sao chép ${values.length} mục.`)
+    } catch {
+      messageApi.error("Không thể truy cập clipboard.")
+    }
+  }
+
+  async function runBulkAction(action: "cancel" | "warranty" | "reorder") {
+    const eligibleOrders = selectedOrders.filter((order) => {
+      const status = (order.status || "").toLowerCase()
+      const isFinal = ["completed", "canceled", "cancelled", "refunded"].includes(status)
+      if (action === "warranty") {
+        return Number(order.is_warranty) === 1 && (status === "completed" || status === "partial")
+      }
+      if (action === "cancel") {
+        return Number(order.is_refund) === 1 && !isFinal
+      }
+      return true
+    })
+    const skippedCount = selectedOrders.length - eligibleOrders.length
+
+    if (eligibleOrders.length === 0) {
+      messageApi.error("Không có đơn nào đủ điều kiện thực hiện thao tác này.")
+      return
+    }
+
+    setBulkAction(action)
+    let successCount = 0
+    const failures: string[] = []
+
+    for (const order of eligibleOrders) {
+      try {
+        const response =
+          action === "reorder"
+            ? await laravelApiFetch("/orders", {
+                method: "POST",
+                body: JSON.stringify({
+                  serverId: order.server_id,
+                  targetLink: order.target_link,
+                  quantity: order.quantity,
+                  comments: order.comments || undefined,
+                  note: order.note || undefined,
+                }),
+              })
+            : await laravelApiFetch("/orders/action", {
+                method: "POST",
+                body: JSON.stringify({ orderId: order.id, action }),
+              })
+        const data = (await response.json()) as { message?: string; error?: string }
+        if (!response.ok) {
+          throw new Error(data.error || "Thao tác thất bại.")
+        }
+        successCount += 1
+      } catch (error) {
+        const reason = error instanceof Error ? error.message : "Lỗi kết nối máy chủ."
+        failures.push(`#${order.order_code}: ${reason}`)
+      }
+    }
+
+    setBulkAction(null)
+    setSelectedRowKeys([])
+    loadOrders()
+
+    const actionLabel =
+      action === "reorder"
+        ? "đặt lại"
+        : action === "warranty"
+          ? "gửi bảo hành bù"
+          : "gửi yêu cầu hủy"
+    if (failures.length === 0) {
+      messageApi.success(`Đã ${actionLabel} ${successCount} đơn.`)
+      return
+    }
+
+    const skippedMessage = skippedCount > 0 ? ` Bỏ qua ${skippedCount} đơn không đủ điều kiện.` : ""
+    messageApi.error(
+      `${successCount}/${eligibleOrders.length} đơn đã xử lý.${skippedMessage} ${failures
+        .slice(0, 2)
+        .join(" ")}`
+    )
+  }
+
+  function confirmBulkAction(action: "cancel" | "warranty" | "reorder") {
+    const title =
+      action === "reorder"
+        ? "Đặt lại các đơn đã chọn?"
+        : action === "warranty"
+          ? "Gửi yêu cầu bảo hành bù?"
+          : "Gửi yêu cầu hủy các đơn đã chọn?"
+    const content =
+      action === "reorder"
+        ? `Sẽ tạo tối đa ${selectedOrders.length} đơn mới theo link và số lượng cũ. Đơn mới sẽ bị tính phí theo giá hiện tại.`
+        : action === "warranty"
+          ? `Gửi yêu cầu bảo hành cho các đơn đủ điều kiện trong ${selectedOrders.length} đơn đã chọn?`
+          : `Gửi yêu cầu hủy cho các đơn đủ điều kiện trong ${selectedOrders.length} đơn đã chọn?`
+
+    if (!modalApi) {
+      messageApi.error("Không thể mở hộp thoại xác nhận.")
+      return
+    }
+
+    modalApi.confirm({
+      title,
+      content,
+      okText: action === "reorder" ? "Đặt lại" : "Xác nhận",
+      cancelText: "Hủy",
+      okButtonProps: action === "cancel" ? { danger: true } : undefined,
+      onOk: () => runBulkAction(action),
+    })
   }
 
   const counts = React.useMemo(() => {
@@ -257,6 +393,12 @@ export default function OrdersPage() {
           <Button variant="outline" size="sm" onClick={loadOrders} className="gap-1.5">
             <RefreshCw className="size-3.5" /> Làm mới
           </Button>
+          <Link
+            href="/orders/bulk"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-sky-200 bg-sky-50 px-3.5 py-2 text-[13px] font-semibold text-sky-700 transition hover:bg-sky-100 dark:border-sky-500/30 dark:bg-sky-500/10 dark:text-sky-300 dark:hover:bg-sky-500/15"
+          >
+            <Layers className="size-3.5" /> Bulk SMM
+          </Link>
           <Link
             href="/new"
             className="rounded-lg bg-blue-600 px-4 py-2 text-[13px] font-semibold text-white hover:bg-blue-700"
@@ -581,6 +723,78 @@ export default function OrdersPage() {
         </div>
       </div>
 
+      {selectedOrders.length > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-slate-800 px-3 py-2 text-white shadow-sm">
+          <div className="flex items-center gap-3 text-[12px]">
+            <span className="inline-flex items-center gap-1.5 font-semibold">
+              <CheckCircle2 className="size-4 text-emerald-400" />
+              {selectedOrders.length} đơn đã chọn
+            </span>
+            <button
+              type="button"
+              onClick={() => setSelectedRowKeys([])}
+              className="text-slate-300 transition hover:text-white"
+            >
+              Bỏ chọn
+            </button>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-1.5">
+            <Dropdown
+              trigger={["click"]}
+              menu={{
+                items: [
+                  { key: "order_ids", label: "Mã đơn hàng" },
+                  { key: "links", label: "Link / UID" },
+                  { key: "service_ids", label: "ID dịch vụ" },
+                ],
+                onClick: ({ key }) => void copySelectedValues(key),
+              }}
+            >
+              <button
+                type="button"
+                disabled={bulkAction !== null}
+                className="inline-flex h-8 items-center gap-1.5 rounded-md bg-white px-2.5 text-[12px] font-semibold text-slate-800 transition hover:bg-slate-100 disabled:opacity-60"
+              >
+                <Copy className="size-3.5" />
+                Sao chép
+                <ChevronDown className="size-3.5" />
+              </button>
+            </Dropdown>
+
+            <button
+              type="button"
+              disabled={bulkAction !== null}
+              onClick={() => confirmBulkAction("warranty")}
+              className="inline-flex h-8 items-center gap-1.5 rounded-md bg-violet-600 px-2.5 text-[12px] font-semibold text-white transition hover:bg-violet-700 disabled:opacity-60"
+            >
+              <RotateCcw className={cn("size-3.5", bulkAction === "warranty" && "animate-spin")} />
+              Bảo hành bù
+            </button>
+
+            <button
+              type="button"
+              disabled={bulkAction !== null}
+              onClick={() => confirmBulkAction("cancel")}
+              className="inline-flex h-8 items-center gap-1.5 rounded-md bg-amber-600 px-2.5 text-[12px] font-semibold text-white transition hover:bg-amber-700 disabled:opacity-60"
+            >
+              <XCircle className="size-3.5" />
+              Yêu cầu hủy
+            </button>
+
+            <button
+              type="button"
+              disabled={bulkAction !== null}
+              onClick={() => confirmBulkAction("reorder")}
+              className="inline-flex h-8 items-center gap-1.5 rounded-md bg-blue-600 px-2.5 text-[12px] font-semibold text-white transition hover:bg-blue-700 disabled:opacity-60"
+            >
+              <RefreshCw className={cn("size-3.5", bulkAction === "reorder" && "animate-spin")} />
+              Đặt lại
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Ant Design Table with Progress Bar & Detail Modal Trigger */}
       <AppTable<OrderItem>
         rowKey="id"
@@ -633,8 +847,11 @@ export default function OrdersPage() {
                 <div className="font-medium text-slate-900 dark:text-slate-100">
                   {o.platform_name} — {o.service_name}
                 </div>
-                <div className="text-[11.5px] text-slate-400">
-                  [{o.server_code}] {o.server_name}
+                <div className="text-[11.5px] text-slate-500 dark:text-slate-400">
+                  <span className="font-mono font-semibold text-emerald-800 dark:text-emerald-400">
+                    {o.server_code.replace(/^SV/i, "")}
+                  </span>
+                  {o.server_name && <span> — {o.server_name}</span>}
                 </div>
               </div>
             ),
@@ -643,8 +860,38 @@ export default function OrdersPage() {
             title: "Link / UID",
             dataIndex: "target_link",
             render: (link: string) => (
-              <div className="max-w-[200px] truncate text-slate-600 dark:text-slate-300">
-                {link}
+              <div className="flex max-w-[240px] items-center gap-1">
+                <div className="min-w-0 flex-1 truncate text-slate-600 dark:text-slate-300">
+                  {link}
+                </div>
+                {link && (
+                  <>
+                    <Tooltip title="Sao chép link / UID">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          navigator.clipboard.writeText(link)
+                          setNotice("Đã sao chép link / UID!")
+                        }}
+                        aria-label="Sao chép link / UID"
+                        className="inline-flex size-7 shrink-0 items-center justify-center rounded-md text-blue-600 transition hover:bg-blue-50 dark:text-blue-400 dark:hover:bg-blue-500/15"
+                      >
+                        <Copy className="size-3.5" />
+                      </button>
+                    </Tooltip>
+                    <Tooltip title="Mở link">
+                      <a
+                        href={link}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        aria-label="Mở link"
+                        className="inline-flex size-7 shrink-0 items-center justify-center rounded-md text-emerald-700 transition hover:bg-emerald-50 dark:text-emerald-400 dark:hover:bg-emerald-500/15"
+                      >
+                        <Link2 className="size-3.5" />
+                      </a>
+                    </Tooltip>
+                  </>
+                )}
               </div>
             ),
           },

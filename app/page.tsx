@@ -6,6 +6,11 @@ import { buildPageSeoMetadata, getSiteSeoConfig } from "@/lib/seo"
 import Landing1 from "@/components/landing/Landing1"
 import Landing2 from "@/components/landing/Landing2"
 import Landing3 from "@/components/landing/Landing3"
+import Landing4 from "@/components/landing/Landing4"
+import Landing5 from "@/components/landing/Landing5"
+import Landing6 from "@/components/landing/Landing6"
+import Landing7 from "@/components/landing/Landing7"
+import Landing8 from "@/components/landing/Landing8"
 
 export const dynamic = "force-dynamic"
 
@@ -76,6 +81,21 @@ export default async function RootLandingPage() {
   }
   if (landingPage === "three") {
     return <Landing3 host={host} stats={stats} site={site} isLoggedIn={isLoggedIn} />
+  }
+  if (landingPage === "four") {
+    return <Landing4 host={host} stats={stats} site={site} isLoggedIn={isLoggedIn} />
+  }
+  if (landingPage === "five") {
+    return <Landing5 host={host} stats={stats} site={site} isLoggedIn={isLoggedIn} />
+  }
+  if (landingPage === "six") {
+    return <Landing6 host={host} stats={stats} site={site} isLoggedIn={isLoggedIn} />
+  }
+  if (landingPage === "seven") {
+    return <Landing7 host={host} stats={stats} site={site} isLoggedIn={isLoggedIn} />
+  }
+  if (landingPage === "eight") {
+    return <Landing8 host={host} stats={stats} site={site} isLoggedIn={isLoggedIn} />
   }
   return <Landing1 host={host} stats={stats} site={site} isLoggedIn={isLoggedIn} />
 }

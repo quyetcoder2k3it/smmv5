@@ -1,37 +1,40 @@
 "use client"
 
-import { laravelApiFetch } from "@/lib/api-client"
 import * as React from "react"
 import Link from "next/link"
 import { usePathname, useSearchParams } from "next/navigation"
 import {
-  LayoutGrid,
-  PlusCircle,
+  Grid as LayoutGrid,
+  CirclePlus as PlusCircle,
   ClipboardList,
+  Filter as ListFilter,
   Wallet,
   History,
-  Package,
-  ShoppingBag,
-  RotateCcw,
+  Box as Package,
+  BagShopping as ShoppingBag,
+  RefreshAnticlockwise as RotateCcw,
   Bell,
-  Share2,
-  LifeBuoy,
+  ShareRight as Share2,
+  LifeRing as LifeBuoy,
   Gift,
   BookOpen,
   Globe,
-  UserCircle,
+  CircleUser as UserCircle,
   ShieldCheck,
   Code2,
   Crown,
-  FileCheck2,
+  FileCheck as FileCheck2,
+  Wrench,
   ChevronDown,
   ChevronRight,
   ArrowLeft,
   ArrowRight,
-  X,
-} from "lucide-react"
+  Xmark as X,
+} from "defeat-icons-react"
 import { cn } from "@/lib/utils"
 import { getUploadThumbnailUrl } from "@/lib/image-optimization"
+import { useBranding } from "@/components/providers/branding-provider"
+import { useI18n } from "@/components/providers/i18n-provider"
 
 interface SidebarProps {
   collapsed: boolean
@@ -64,85 +67,28 @@ export interface SidebarServiceCatalog {
 }
 
 const financeNavItems = [
-  { label: "Tạo đơn hàng mới", href: "/new", icon: PlusCircle },
-  { label: "Lịch sử đơn hàng", href: "/orders", icon: ClipboardList },
-  { label: "Lịch sử bảo hành", href: "/refills", icon: RotateCcw },
-  { label: "Sản phẩm số", href: "/products", icon: Package },
-  { label: "Đơn mua sản phẩm", href: "/products/orders", icon: ShoppingBag },
-  { label: "Nạp tiền", href: "/recharge", icon: Wallet },
-  { label: "Biến động số dư", href: "/transactions", icon: History },
+  { label: "New Order", vi: "Tạo đơn hàng mới", href: "/new", icon: PlusCircle },
+  { label: "Order History", vi: "Lịch sử đơn hàng", href: "/orders", icon: ClipboardList },
+  { label: "Bulk Orders", vi: "Đặt đơn hàng loạt", href: "/orders/bulk", icon: ListFilter },
+  { label: "Refill History", vi: "Lịch sử bảo hành", href: "/refills", icon: RotateCcw },
+  { label: "Digital Products", vi: "Sản phẩm số", href: "/products", icon: Package },
+  { label: "Product Orders", vi: "Đơn mua sản phẩm", href: "/products/orders", icon: ShoppingBag },
+  { label: "Add Funds", vi: "Nạp tiền", href: "/recharge", icon: Wallet },
+  { label: "Transactions", vi: "Biến động số dư", href: "/transactions", icon: History },
 ]
 
 const appsNavItems = [
-  { label: "Cập nhật dịch vụ", href: "/service-update", icon: Bell },
-  { label: "Tiếp thị liên kết", href: "/affiliate", icon: Share2 },
-  { label: "Hỗ trợ Ticket", href: "/tickets", icon: LifeBuoy },
-  { label: "Tin tức & Hướng dẫn", href: "/blog", icon: BookOpen },
-  { label: "Tạo website con", href: "/create-website", icon: Globe },
-  { label: "Tài liệu API", href: "/docs-api-v2", icon: Code2 },
-  { label: "Cấp bậc & bảng giá", href: "/upgrade", icon: Crown },
-  { label: "Điều khoản dịch vụ", href: "/rule", icon: FileCheck2 },
-  { label: "Hồ sơ cá nhân", href: "/profile", icon: UserCircle },
-  { label: "Quản trị Admin", href: "/admin", icon: ShieldCheck, badge: "Admin", adminOnly: true },
+  { label: "Free Tools", vi: "Công cụ miễn phí", href: "/tools", icon: Wrench, badge: "Free" },
+  { label: "Service Updates", vi: "Cập nhật dịch vụ", href: "/service-update", icon: Bell },
+  { label: "Affiliate", vi: "Tiếp thị liên kết", href: "/affiliate", icon: Share2 },
+  { label: "Support Tickets", vi: "Hỗ trợ Ticket", href: "/tickets", icon: LifeBuoy },
+  { label: "Child Panel", vi: "Tạo website con", href: "/create-website", icon: Globe },
+  { label: "API Docs", vi: "Tài liệu API", href: "/docs-api-v2", icon: Code2 },
+  { label: "Tiers & Pricing", vi: "Cấp bậc & bảng giá", href: "/upgrade", icon: Crown },
+  { label: "Terms of Service", vi: "Điều khoản dịch vụ", href: "/rule", icon: FileCheck2 },
+  { label: "Profile", vi: "Hồ sơ cá nhân", href: "/profile", icon: UserCircle },
+  { label: "Admin Panel", vi: "Quản trị Admin", href: "/admin", icon: ShieldCheck, badge: "Admin", adminOnly: true },
 ]
-
-function PlatformMiniIcon({ slug, icon }: { slug: string; icon?: string }) {
-  if (icon && (icon.startsWith("/") || icon.startsWith("http"))) {
-    return (
-      <img
-        src={getUploadThumbnailUrl(icon, 32, false)}
-        alt={slug}
-        width={20}
-        height={20}
-        loading="lazy"
-        decoding="async"
-        className="size-5 shrink-0 rounded-md object-contain"
-      />
-    )
-  }
-  if (slug === "facebook") {
-    return (
-      <span className="flex size-5 shrink-0 items-center justify-center rounded-md bg-gradient-to-br from-[#38bdf8] to-[#1877F2] text-white shadow-xs">
-        <svg className="size-3.5" viewBox="0 0 24 24" fill="currentColor">
-          <path d="M22 12c0-5.523-4.477-10-10-10S2 6.477 2 12c0 4.991 3.657 9.128 8.438 9.878v-6.987h-2.54V12h2.54V9.797c0-2.506 1.492-3.89 3.777-3.89 1.094 0 2.238.195 2.238.195v2.46h-1.26c-1.243 0-1.63.771-1.63 1.562V12h2.773l-.443 2.89h-2.33v6.988C18.343 21.128 22 16.991 22 12z" />
-        </svg>
-      </span>
-    )
-  }
-  if (slug === "tiktok") {
-    return (
-      <span className="flex size-5 shrink-0 items-center justify-center rounded-md bg-black text-white ring-1 ring-white/15">
-        <svg className="size-3" viewBox="0 0 24 24" fill="currentColor">
-          <path d="M19.59 6.69a4.83 4.83 0 0 1-3.77-4.25V2h-3.45v13.67a2.89 2.89 0 0 1-5.2 1.74 2.89 2.89 0 0 1 2.31-4.64 2.93 2.93 0 0 1 .88.13V9.4a6.84 6.84 0 0 0-1-.05A6.33 6.33 0 0 0 5 20.1a6.34 6.34 0 0 0 10.86-4.43v-7a8.16 8.16 0 0 0 4.77 1.52v-3.4a4.85 4.85 0 0 1-1-.1z" />
-        </svg>
-      </span>
-    )
-  }
-  if (slug === "instagram") {
-    return (
-      <span className="flex size-5 shrink-0 items-center justify-center rounded-md bg-gradient-to-tr from-[#f9ce34] via-[#ee2a7b] to-[#6228d7] text-white">
-        <svg className="size-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
-          <rect width="18" height="18" x="3" y="3" rx="5" />
-          <circle cx="12" cy="12" r="4" />
-        </svg>
-      </span>
-    )
-  }
-  if (slug === "youtube") {
-    return (
-      <span className="flex size-5 shrink-0 items-center justify-center rounded-md bg-[#FF0000] text-white">
-        <svg className="size-3" viewBox="0 0 24 24" fill="currentColor">
-          <path d="M21.582 6.186a2.506 2.506 0 0 0-1.768-1.768C18.254 4 12 4 12 4s-6.254 0-7.814.418c-.86.23-1.538.908-1.768 1.768C2 7.746 2 12 2 12s0 4.254.418 5.814c.23.86.908 1.538 1.768 1.768C5.746 20 12 20 12 20s6.254 0 7.814-.418a2.505 2.505 0 0 0 1.768-1.768C22 16.254 22 12 22 12s0-4.254-.418-5.814zM10 15.464V8.536L16 12l-6 3.464z" />
-        </svg>
-      </span>
-    )
-  }
-  return (
-    <span className="flex size-5 shrink-0 items-center justify-center rounded-md bg-blue-600 text-white">
-      <Globe className="size-3" />
-    </span>
-  )
-}
 
 function SidebarInner({
   collapsed,
@@ -167,42 +113,14 @@ function SidebarInner({
 
   const { platforms, services, userRole } = serviceCatalog
   const [openPlatformIds, setOpenPlatformIds] = React.useState<number[]>([])
-  const [brandLogo, setBrandLogo] = React.useState<string | null>(null)
-  const [brandFavicon, setBrandFavicon] = React.useState<string | null>(null)
-  const [siteName, setSiteName] = React.useState<string>("SMMNEW.TOP")
-  const [hasProducts, setHasProducts] = React.useState<boolean>(false)
-  const [childPanelEnabled, setChildPanelEnabled] = React.useState<boolean>(false)
-
-  React.useEffect(() => {
-    const loadBranding = () => {
-      laravelApiFetch("/settings/public", { cache: "no-store" })
-        .then((r) => r.json())
-        .then(
-          (d: {
-            branding?: {
-              site_name?: string
-              logo?: string | null
-              logo_dark?: string | null
-              favicon?: string | null
-            }
-            features?: {
-              has_products?: boolean
-              child_panel_enabled?: boolean
-            }
-          }) => {
-            if (d.branding?.site_name) setSiteName(d.branding.site_name)
-            setBrandLogo(d.branding?.logo_dark || d.branding?.logo || null)
-            setBrandFavicon(d.branding?.favicon || null)
-            setHasProducts(Boolean(d.features?.has_products))
-            setChildPanelEnabled(Boolean(d.features?.child_panel_enabled))
-          }
-        )
-        .catch(() => {})
-    }
-    loadBranding()
-    window.addEventListener("app:branding-updated", loadBranding)
-    return () => window.removeEventListener("app:branding-updated", loadBranding)
-  }, [])
+  const {
+    logo: brandLogo,
+    favicon: brandFavicon,
+    siteName,
+    hasProducts,
+    childPanelEnabled,
+  } = useBranding()
+  const { t, pick } = useI18n()
 
   function togglePlatform(id: number) {
     setOpenPlatformIds((prev) =>
@@ -213,7 +131,7 @@ function SidebarInner({
   const sidebarContent = (
     <div className="flex h-full flex-col bg-[#0d0e12] text-[#9a9cae] select-none">
       {/* Brand Logo */}
-      <div className="flex h-[76px] shrink-0 items-center justify-between px-3.5">
+      <div className="flex h-[86px] shrink-0 items-center justify-between px-2.5">
         <Link
           href="/home"
           onClick={onCloseMobile}
@@ -246,9 +164,9 @@ function SidebarInner({
             )
           ) : brandLogo ? (
             <img
-              src={getUploadThumbnailUrl(brandLogo, 256, false)}
+              src={getUploadThumbnailUrl(brandLogo, 360, false)}
               alt={siteName}
-              className="h-14 w-full max-w-[230px] object-contain object-left"
+              className="h-[68px] w-full max-w-[244px] object-contain object-left"
             />
           ) : (
             <span className="truncate text-[18px] font-extrabold tracking-tight text-white">
@@ -282,17 +200,17 @@ function SidebarInner({
             )}
           >
             <LayoutGrid className="size-4 shrink-0 text-[#7d8299]" />
-            {!collapsed && <span>Dashboard</span>}
+            {!collapsed && <span>{t("nav.dashboard")}</span>}
           </Link>
         </div>
 
         
 
-        {/* TÀI CHÍNH & ĐƠN HÀNG */}
+        {/* ORDERS & BILLING */}
         <div className="space-y-1">
           {!collapsed && (
             <div className="px-2.5 pb-1 text-[11px] font-semibold tracking-wider text-[#787c99] uppercase">
-              ĐƠN HÀNG &amp; NẠP TIỀN
+              {t("nav.section_orders")}
             </div>
           )}
 
@@ -318,109 +236,20 @@ function SidebarInner({
                     : "text-[#c4c6d4] hover:bg-white/[0.04] hover:text-white"
                 )}
               >
-                <Icon className="size-4 shrink-0 text-[#7d8299]" />
-                {!collapsed && <span>{item.label}</span>}
+                <Icon className="size-[18px] shrink-0 text-[#7d8299]" />
+                {!collapsed && <span>{pick(item.label, item.vi)}</span>}
               </Link>
             )
           })}
         </div>
 
         
+    
+        {/* TOOLS & MANAGEMENT */}
         <div className="space-y-1">
           {!collapsed && (
             <div className="px-2.5 pb-1 text-[11px] font-semibold tracking-wider text-[#787c99] uppercase">
-              Dịch Vụ
-            </div>
-          )}
-
-          {!collapsed && serviceCatalogError && platforms.length === 0 && (
-            <div
-              role="alert"
-              className="rounded-lg bg-rose-500/10 px-2.5 py-2 text-[12px] text-rose-300"
-            >
-              <p>Không thể tải danh sách dịch vụ.</p>
-              <button
-                type="button"
-                onClick={onRetryServiceCatalog}
-                className="mt-1 font-semibold underline underline-offset-2 hover:text-white"
-              >
-                Thử lại
-              </button>
-            </div>
-          )}
-
-          {platforms.map((platform) => {
-            const isOpen = openPlatformIds.includes(platform.id)
-            const platformServices = services.filter(
-              (s) => s.platform_id === platform.id
-            )
-            return (
-              <div key={platform.id}>
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (!collapsed) togglePlatform(platform.id)
-                  }}
-                  className={cn(
-                    "flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-[13.5px] font-semibold transition-colors",
-                    isOpen || activePlatformSlug === platform.slug
-                      ? "text-white"
-                      : "text-[#c4c6d4] hover:bg-white/[0.04] hover:text-white"
-                  )}
-                >
-                  <span className="flex items-center gap-2.5 min-w-0">
-                    <PlatformMiniIcon slug={platform.slug} icon={platform.icon} />
-                    {!collapsed && <span className="truncate">{platform.name}</span>}
-                  </span>
-                  {!collapsed &&
-                    (isOpen ? (
-                      <ChevronDown className="size-4 shrink-0 text-[#9a9cae]" />
-                    ) : (
-                      <ChevronRight className="size-4 shrink-0 text-[#5e6278]" />
-                    ))}
-                </button>
-
-                {!collapsed && isOpen && platformServices.length > 0 && (
-                  <div className="mt-1 space-y-1 pl-3">
-                    {platformServices.map((svc) => {
-                      const targetHref = `/service/${platform.slug}/${svc.slug}`
-                      const isActive =
-                        pathname === targetHref ||
-                        (pathname === "/services" && activeServiceSlug === svc.slug)
-                      return (
-                        <Link
-                          key={svc.id}
-                          href={targetHref}
-                          prefetch={true}
-                          onClick={onCloseMobile}
-                          className={cn(
-                            "flex items-start gap-3 rounded-lg px-2 py-1.5 text-[13px] leading-snug transition-colors",
-                            isActive
-                              ? "font-semibold text-white"
-                              : "text-[#9a9eb8] hover:text-white"
-                          )}
-                        >
-                          <span className="mt-0.5 text-[#5e6278]">–</span>
-                          <span>
-                            {svc.name.toLowerCase().startsWith(platform.name.toLowerCase())
-                              ? svc.name
-                              : `${platform.name} ${svc.name}`}
-                          </span>
-                        </Link>
-                      )
-                    })}
-                  </div>
-                )}
-              </div>
-            )
-          })}
-        </div>
-
-        {/* TIỆN ÍCH & QUẢN LÝ */}
-        <div className="space-y-1">
-          {!collapsed && (
-            <div className="px-2.5 pb-1 text-[11px] font-semibold tracking-wider text-[#787c99] uppercase">
-              TIỆN ÍCH &amp; QUẢN LÝ
+              {t("nav.section_tools")}
             </div>
           )}
 
@@ -450,12 +279,12 @@ function SidebarInner({
                 )}
               >
                 <span className="flex min-w-0 items-center gap-2.5">
-                  <Icon className="size-4 shrink-0 text-[#7d8299]" />
-                  {!collapsed && <span className="truncate">{item.label}</span>}
+                  <Icon className="size-[18px] shrink-0 text-[#7d8299]" />
+                  {!collapsed && <span className="truncate">{pick(item.label, item.vi)}</span>}
                 </span>
                 {!collapsed && item.badge && (
                   <span className="shrink-0 rounded bg-rose-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-rose-400">
-                    {item.badge}
+                    {pick(item.badge, item.badge === "Free" ? "Miễn phí" : item.badge)}
                   </span>
                 )}
               </Link>
