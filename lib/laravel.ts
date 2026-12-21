@@ -6,7 +6,7 @@ export function getLaravelBaseUrl(): string {
   return (
     process.env.LARAVEL_API_URL ||
     process.env.NEXT_PUBLIC_LARAVEL_URL ||
-    "http://127.0.0.1:8000"
+    "https://api.smmnew.top"
   ).replace(/\/+$/, "")
 }
 
