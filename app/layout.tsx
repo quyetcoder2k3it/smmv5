@@ -103,6 +103,7 @@ export default async function RootLayout({
             </I18nProvider>
           </BrandingProvider>
         </ThemeProvider>
+        <Analytics />
       </body>
     </html>
   )
